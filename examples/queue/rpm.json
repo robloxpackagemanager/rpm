@@ -1,0 +1,6 @@
+{
+  "name": "queue",
+  "description": "Add items to a queue and take them out in the order they arrived.",
+  "version": "1.0.0",
+  "main": "init.luau"
+}
