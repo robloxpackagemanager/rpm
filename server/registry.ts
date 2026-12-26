@@ -11,7 +11,7 @@ export type Repository = {
 	repo_id: number
 	owner_id: number
 	branch: string
-	installation_id: number
+	installation_id: number | null
 }
 
 export type Submission = {
@@ -126,17 +126,6 @@ export class Registry {
 				throw new Problem("This revision is blocked.", 403)
 			}
 
-			const Current = this.Find(Name)
-			if (
-				Current &&
-				Current.digest === Key &&
-				Current.description === Manifest.description &&
-				Current.entry === Manifest.main &&
-				Current.version === Manifest.version
-			) {
-				return Current
-			}
-
 			this.Db.run(
 				`INSERT INTO packages (name,owner_id,repo_id,repo,branch,installation_id)
 				VALUES (?,?,?,?,?,?) ON CONFLICT(name) DO UPDATE SET
@@ -150,6 +139,17 @@ export class Registry {
 					Repository?.installation_id ?? null,
 				],
 			)
+
+			const Current = this.Find(Name)
+			if (
+				Current &&
+				Current.digest === Key &&
+				Current.description === Manifest.description &&
+				Current.entry === Manifest.main &&
+				Current.version === Manifest.version
+			) {
+				return Current
+			}
 
 			const { revision: Revision } = this.Db.query<{ revision: number }, [string]>(
 				"SELECT coalesce(max(revision),0)+1 AS revision FROM revisions WHERE name=?",

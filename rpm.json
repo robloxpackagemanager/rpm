@@ -1,0 +1,6 @@
+{
+	"name": "greeting",
+	"version": "1.0.0",
+	"description": "Greet someone by name.",
+	"main": "examples/greeting.luau"
+}

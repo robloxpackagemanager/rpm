@@ -16,6 +16,7 @@ export class Storage {
 	}
 
 	Read(Hash: string) {
+		if (!/^[a-f0-9]{64}$/.test(Hash)) throw new Problem("Invalid module checksum.", 503)
 		const Source = readFileSync(join(this.Objects, Hash), "utf8")
 		if (Digest(Source) !== Hash)
 			throw new Problem("The stored module failed its checksum.", 503)

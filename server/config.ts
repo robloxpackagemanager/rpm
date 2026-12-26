@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { relative, resolve } from "node:path"
 
 export const Root = resolve(import.meta.dir, "..")
 export const AtRoot = (...Parts: string[]) => resolve(Root, ...Parts)
@@ -17,6 +17,11 @@ export function ReadSettings(Env: Record<string, string | undefined>, Demo = fal
 		throw new Error("RPM_ORIGIN must contain just a protocol, hostname and optional port.")
 	}
 	if (Demo && !Local) throw new Error("Run the demo on localhost.")
+	const DemoDirectory = AtRoot("data", "demo")
+	const Directory = resolve(Env.RPM_DATA || AtRoot("data", "registry"))
+	if (!Demo && !relative(DemoDirectory, Directory)) {
+		throw new Error("Choose an RPM_DATA directory separate from the demo.")
+	}
 
 	const {
 		GITHUB_APP_ID,
@@ -56,9 +61,7 @@ export function ReadSettings(Env: Record<string, string | undefined>, Demo = fal
 		origin: Url.origin,
 		demo: Demo,
 		github: GitHubApp,
-		directory: Demo
-			? AtRoot("data", "demo")
-			: resolve(Env.RPM_DATA || AtRoot("data", "registry")),
+		directory: Demo ? DemoDirectory : Directory,
 	}
 }
 

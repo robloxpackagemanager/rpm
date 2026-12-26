@@ -5,7 +5,7 @@ const Manifest = JSON.stringify(
 		name: "greeting",
 		version: "1.0.0",
 		description: "Greet someone by name.",
-		main: "init.luau",
+		main: "examples/greeting.luau",
 	},
 	null,
 	"\t",
@@ -14,111 +14,87 @@ const Sample = `return function(Name)
 	return "Hello, " .. Name
 end`
 
+function RepositoryForm({ Demo }: { Demo: boolean }) {
+	return (
+		<form class="stack publish-form" method="post" action="/publish">
+			<label for="repo">GitHub repository</label>
+			<input
+				id="repo"
+				name="repo"
+				maxlength={180}
+				required
+				placeholder="https://github.com/owner/repo"
+				autocomplete="off"
+				spellcheck={false}
+			/>
+			{Demo ? (
+				<p>
+					Try <code>robloxpackagemanager/rpm</code> for a sample. This local copy updates
+					when you import the repo again.
+				</p>
+			) : (
+				<p>
+					Push to the default branch to update the package. You can also submit the same
+					repo again to sync it now.
+				</p>
+			)}
+			<button class="button primary" type="submit">
+				<Icon name="github-logo" /> {Demo ? "Import locally" : "Link repository"}
+			</button>
+		</form>
+	)
+}
+
 export function PublishPage(SiteInfo: Site) {
 	return RenderPage(
 		SiteInfo,
-		"Publish a package",
+		"Link a repository",
 		<section class="article narrow">
-			<h1>Publish a package</h1>
+			<h1>Link a repository</h1>
+			<p class="lead">
+				Keep your code on GitHub. Add <a href="/docs#publish">rpm.json</a> to the root of
+				your public repo and set <code>main</code> to the Luau file you want to share.
+			</p>
 			{SiteInfo.demo ? (
 				<>
-					<p class="lead">
-						Try publishing on this machine. Demo packages use the <code>@local</code>{" "}
-						scope.
+					<p>
+						Try it on this machine. This demo can read public repositories without
+						signing in.
 					</p>
-					<form class="stack publish-form" method="post" action="/publish">
-						<label for="name">Package name</label>
-						<input
-							id="name"
-							name="name"
-							required
-							maxlength={48}
-							pattern="[a-z][a-z0-9_\-]*"
-							value="greeting"
-						/>
-						<label for="description">Description</label>
-						<input
-							id="description"
-							name="description"
-							maxlength={180}
-							value="Greet someone by name."
-						/>
-						<label for="source">Luau source</label>
-						<textarea id="source" name="source" spellcheck={false} rows={7} required>
-							{Sample}
-						</textarea>
-						<p>
-							Reuse a name to publish a new revision. The server checks syntax without
-							running the module.
-						</p>
-						<button class="button primary" type="submit">
-							Publish locally
-						</button>
-					</form>
+					<RepositoryForm Demo={true} />
 				</>
 			) : !SiteInfo.slug ? (
-				<>
-					<p class="lead">GitHub publishing is off on this registry.</p>
-					<p>
-						To publish from the server, run this command from the rpm folder with a
-						scope and a package directory.
-					</p>
-					<Snippet code="bun run registry publish local ./examples/concurrency" />
-					<a class="line-link" href="/docs#publish">
-						Package format <Icon name="arrow-right" />
-					</a>
-				</>
+				<p>
+					The registry owner needs to set up the GitHub App before you can link a
+					repository.
+				</p>
+			) : !SiteInfo.login ? (
+				<a class="button" href="/auth/github">
+					<Icon name="github-logo" /> Sign in with GitHub
+				</a>
 			) : (
 				<>
-					<p class="lead">
-						Start with a public GitHub repository containing{" "}
-						<a href="/docs#publish">rpm.json</a> and one Luau module.
+					<div class="session">
+						<span>
+							Signed in as <strong>@{SiteInfo.login}</strong>
+						</span>
+						<form method="post" action="/auth/logout">
+							<button class="link" type="submit">
+								Sign out
+							</button>
+						</form>
+					</div>
+					<p>
+						<a
+							href={`https://github.com/apps/${SiteInfo.slug}/installations/new`}
+							target="_blank"
+							rel="noreferrer"
+						>
+							Install the GitHub App
+						</a>{" "}
+						and select the repo you want RPM to read.
 					</p>
-					{!SiteInfo.login ? (
-						<a class="button" href="/auth/github">
-							<Icon name="github-logo" /> Sign in with GitHub
-						</a>
-					) : (
-						<>
-							<div class="session">
-								<span>
-									Signed in as <strong>@{SiteInfo.login}</strong>
-								</span>
-								<form method="post" action="/auth/logout">
-									<button class="link" type="submit">
-										Sign out
-									</button>
-								</form>
-							</div>
-							<p>
-								<a
-									href={`https://github.com/apps/${SiteInfo.slug}/installations/new`}
-									target="_blank"
-									rel="noreferrer"
-								>
-									Connect your repository
-								</a>{" "}
-								to the GitHub App. Select the repositories you want RPM to read.
-							</p>
-							<form class="stack publish-form" method="post" action="/publish">
-								<label for="repo">GitHub repository</label>
-								<input
-									id="repo"
-									name="repo"
-									maxlength={180}
-									required
-									placeholder="owner/repo"
-								/>
-								<p>
-									RPM reads the default branch. Push a new commit to update your
-									module, or submit the same repository to sync it again.
-								</p>
-								<button class="button primary" type="submit">
-									Publish from GitHub
-								</button>
-							</form>
-						</>
-					)}
+					<RepositoryForm Demo={false} />
 				</>
 			)}
 		</section>,
@@ -149,11 +125,11 @@ local Concurrency = rpm.require("concurrency")`}
 				publisher.
 			</p>
 			<Snippet
-				code={`local Greeting = rpm.require("@local/greeting")\nprint(Greeting("Ada"))`}
+				code={`local Greeting = rpm.require("@robloxpackagemanager/greeting")\nprint(Greeting("Ada"))`}
 			/>
 			{SiteInfo.demo && (
 				<p>
-					To try the greeting example, <a href="/publish">publish the sample</a> first.
+					To try the greeting example, <a href="/publish">import the RPM repo</a> first.
 				</p>
 			)}
 			<h2>What gets cached?</h2>
@@ -168,16 +144,17 @@ local Concurrency = rpm.require("concurrency")`}
 			</p>
 			<h2 id="publish">Publish from GitHub</h2>
 			<p>
-				Put <code>rpm.json</code> in the repository root. The entry file can be up to 1 MiB.
-				It must return a value.
+				Put <code>rpm.json</code> in the repository root. Set <code>main</code> to an
+				existing module or to the file your build produces. Commit that file to the default
+				branch. The 1 MiB limit applies to this file. The rest of your repo can be any size.
 			</p>
 			<Snippet code={Manifest} />
-			<h3>init.luau</h3>
+			<h3>examples/greeting.luau</h3>
 			<Snippet code={Sample} />
 			<p>
-				Each package is a single file. The module gets basic Luau libraries. It can't rely
-				on global game services, the filesystem or other packages. Check the source for
-				unsafe behavior before use.
+				The module must return a value. It gets basic Luau libraries. It can't rely on
+				global game services, the filesystem or other packages. Check the source for unsafe
+				behavior before use.
 			</p>
 			<p>
 				The version label is optional. RPM assigns each published change a revision number.

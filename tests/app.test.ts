@@ -3,8 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { CreateApp } from "../server/app"
-import { ReadSettings } from "../server/config"
+import { AtRoot, ReadSettings } from "../server/config"
 import { Examples } from "../server/demo"
+import { ReadLocal } from "../server/package"
 import { Registry } from "../server/registry"
 
 let Folder: string
@@ -93,9 +94,17 @@ test("packages, search and reports work without granting anonymous production wr
 			})
 		).status,
 	).toBe(403)
-	const Publish = await App.request("/publish", Request)
-	expect(Publish.status).toBe(303)
-	expect(Publish.headers.get("location")).toBe("/p/@local/example")
+	expect((await App.request("/publish", Request)).status).toBe(400)
+	expect(Store.Find("@local/example")).toBeNull()
+	const Form = await (await App.request("/publish")).text()
+	expect(Form).toContain('name="repo"')
+	expect(Form).not.toContain("<textarea")
+	const Example = ReadLocal(AtRoot())
+	await Store.Publish({
+		...Example,
+		owner: "local",
+		manifest: { ...Example.manifest, name: "example", description: "<img src=x>" },
+	})
 	const Page = await App.request("/p/@local/example")
 	expect(Page.status).toBe(200)
 	expect(await Page.text()).toContain("&lt;img src=x&gt;")

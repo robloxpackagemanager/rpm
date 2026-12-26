@@ -8,8 +8,9 @@ import { Asset } from "./assets"
 import type { Settings } from "./config"
 import { Deliveries } from "./deliveries"
 import { GitHub } from "./github"
-import { ParseManifest, Problem, SourceLimit } from "./package"
+import { Problem, SourceLimit } from "./package"
 import type { Registry } from "./registry"
+import { RepositoryReader } from "./repositories"
 import { Sessions } from "./sessions"
 
 const PageSize = 25
@@ -43,6 +44,7 @@ export function CreateApp(
 	Config: Settings,
 	Store: Registry,
 	GitHubApp = Config.github ? new GitHub(Config.github, Store) : null,
+	DemoReader = Config.demo ? new RepositoryReader(Store) : null,
 ) {
 	const App = new Hono()
 	const Auth = GitHubApp && new Sessions(GitHubApp, Config.origin)
@@ -178,32 +180,17 @@ export function CreateApp(
 	})
 	App.post("/auth/logout", (Ctx) => Auth?.Logout(Ctx) ?? Ctx.notFound())
 
-	App.post(
-		"/publish",
-		bodyLimit({ maxSize: Config.demo ? SourceLimit * 3 + 4096 : 4096 }),
-		async (Ctx) => {
-			const Body = await Ctx.req.parseBody()
-			if (Config.demo) {
-				const Manifest = ParseManifest(
-					JSON.stringify({
-						name: TextField(Body.name),
-						description: TextField(Body.description),
-						main: "init.luau",
-					}),
-				)
-				const Result = await Store.Publish({
-					owner: "local",
-					manifest: Manifest,
-					source: TextField(Body.source),
-				})
-				return Ctx.redirect("/p/" + Result.name, 303)
-			}
-			const User = Auth?.Viewer(Ctx)
-			if (!GitHubApp || !User) throw new Problem("Sign in before publishing.", 401)
-			const Result = await GitHubApp.Publish(TextField(Body.repo), User)
+	App.post("/publish", bodyLimit({ maxSize: 4096 }), async (Ctx) => {
+		const Body = await Ctx.req.parseBody()
+		if (Config.demo && DemoReader) {
+			const Result = await DemoReader.Import(TextField(Body.repo), { kind: "demo" })
 			return Ctx.redirect("/p/" + Result.name, 303)
-		},
-	)
+		}
+		const User = Auth?.Viewer(Ctx)
+		if (!GitHubApp || !User) throw new Problem("Sign in before publishing.", 401)
+		const Result = await GitHubApp.Publish(TextField(Body.repo), User)
+		return Ctx.redirect("/p/" + Result.name, 303)
+	})
 
 	App.post("/report", bodyLimit({ maxSize: 8192 }), async (Ctx) => {
 		const Form = await Ctx.req.parseBody()

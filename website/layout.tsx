@@ -85,7 +85,7 @@ export function RenderPage(SiteInfo: Site, Title: string, Body: Child, Active = 
 								</a>
 							</nav>
 							<a class="button publish" href="/publish">
-								<Icon name="upload-simple" /> Publish<span> package</span>
+								<Icon name="github-logo" /> Publish<span> package</span>
 							</a>
 						</div>
 					</header>
