@@ -1,0 +1,31 @@
+name: check
+
+on: [push, pull_request]
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - name: Install Bun, Luau and Lune
+              run: |
+                  sh deploy/tools.sh "$RUNNER_TEMP/rpm-tools" --test
+                  echo "$RUNNER_TEMP/rpm-tools" >> "$GITHUB_PATH"
+            - run: bun install --frozen-lockfile --ignore-scripts
+            - run: bun run check
+            - name: Build a client with a published package
+              run: |
+                  bun run registry publish local ./examples/concurrency
+                  bun run registry alias concurrency @local/concurrency
+                  bun run build
+                  luau-compile --null dist/rpm.luau
+            - name: Verify the service file
+              run: |
+                  sed "s|/usr/local/bin/bun|$(command -v bun)|" deploy/rpm.service > "$RUNNER_TEMP/rpm.service"
+                  systemd-analyze verify "$RUNNER_TEMP/rpm.service"
