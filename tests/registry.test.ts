@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Backup } from "../server/backup"
 import { BuildClient } from "../server/build"
+import { AtRoot, ReadSettings } from "../server/config"
 import { Examples } from "../server/demo"
 import { Digest, ParseManifest, TextFile } from "../server/package"
 import { Registry } from "../server/registry"
@@ -113,4 +115,47 @@ test("demo data is repeatable and survives reopening the database", async () => 
 	expect(Store.Search("queue")).toHaveLength(1)
 	expect(Store.Search()).toHaveLength(4)
 	expect(Store.Snapshot()).toEqual(Snapshot)
+})
+
+test("backups restore the published client, older files and reports while the registry is open", async () => {
+	await Publish("return 1")
+	await Publish("return 2")
+	Store.Report(Name, 2, "wrong value")
+	Store.Alias("test", Name)
+	const Before = Store.Snapshot()
+	const Copy = join(Directory, "copy")
+	Backup(Store, Copy)
+	expect(() => Backup(Store, Copy)).toThrow()
+	await Publish("return 3")
+	const Restored = new Registry(Copy, Origin)
+	try {
+		expect(Restored.Snapshot()).toEqual(Before)
+		expect(Restored.Source(Name, 1)).toBe("return 1")
+		expect(Restored.Source(Name, 2)).toBe("return 2")
+		expect(Restored.Find("test")?.revision).toBe(2)
+		expect(Restored.Db.query("SELECT reason FROM reports").get()).toEqual({
+			reason: "wrong value",
+		})
+		expect(Restored.Db.query("PRAGMA integrity_check").get()).toEqual({ integrity_check: "ok" })
+	} finally {
+		Restored.Close()
+	}
+})
+
+test("a backup with a corrupt object is never marked complete", async () => {
+	const Release = await Publish("return 1")
+	writeFileSync(join(Directory, "objects", Release.digest), "return 0")
+	const Copy = join(Directory, "copy")
+	expect(() => Backup(Store, Copy)).toThrow("checksum")
+	expect(existsSync(join(Copy, "registry.sqlite"))).toBeFalse()
+})
+
+test("the demo stays on loopback with its own data and no GitHub App credentials", () => {
+	expect(() => ReadSettings({ RPM_ORIGIN: "https://rpm.test" }, true)).toThrow("localhost")
+	expect(() => ReadSettings({ RPM_ORIGIN: "http://rpm.test" })).toThrow("HTTPS")
+	expect(() => ReadSettings({ RPM_DATA: AtRoot("data", "demo") })).toThrow("separate")
+	expect(() => ReadSettings({ GITHUB_APP_ID: "1" })).toThrow("all six")
+	const Demo = ReadSettings({ RPM_DATA: Directory, GITHUB_APP_ID: "1" }, true)
+	expect(Demo.directory).toBe(AtRoot("data", "demo"))
+	expect(Demo.github).toBeNull()
 })

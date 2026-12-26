@@ -1,5 +1,6 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
+import { Backup } from "./backup"
 import { ReadSettings } from "./config"
 import { Problem, ReadLocal } from "./package"
 import { Registry } from "./registry"
@@ -25,16 +26,25 @@ async function Run() {
 			break
 		}
 		case "alias":
+			if (!Name || !Value) throw new Problem("Use alias <short> <@owner/name>.")
 			Store.Alias(Name, Value)
 			break
 		case "unalias":
+			if (!Name) throw new Problem("Use unalias <short>.")
 			Store.Unalias(Name)
 			break
 		case "block":
+			if (!Name) throw new Problem("Use block <@owner/name> [revision].")
 			Store.Block(Name, Value === undefined ? undefined : Revision(Value))
 			break
 		case "rollback":
+			if (!Name || !Value) throw new Problem("Use rollback <@owner/name> <revision>.")
 			Store.Rollback(Name, Revision(Value))
+			break
+		case "backup":
+			if (!Name) throw new Problem("Use backup <new folder>.")
+			Backup(Store, resolve(Name))
+			console.log(resolve(Name))
 			break
 		case "reports":
 			console.table(Store.Db.query("SELECT * FROM reports WHERE resolved IS NULL").all())
@@ -59,7 +69,7 @@ async function Run() {
 		}
 		default:
 			throw new Problem(
-				"Choose publish, alias, unalias, block, rollback, reports, resolve or build.",
+				"Choose publish, alias, unalias, block, rollback, backup, reports, resolve or build.",
 			)
 	}
 }
