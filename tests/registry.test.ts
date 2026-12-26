@@ -87,6 +87,16 @@ test("blocking a bad revision restores a working one and prevents a repeat publi
 	expect(JSON.parse(Store.Snapshot().registry)).toEqual({ packages: {}, aliases: {} })
 })
 
+test("withdrawing an older copy restores the last good revision before the current one", async () => {
+	await Publish("return 1")
+	await Publish("return 2")
+	await Publish("return 1")
+	Store.Block(Name, 1)
+	expect(Store.Find(Name)?.revision).toBe(2)
+	expect(() => Store.Source(Name, 3)).toThrow("withdrawn")
+	expect(Store.History(Name)).toHaveLength(1)
+})
+
 test("rejects unsafe names, paths and non-text files", () => {
 	for (const Main of [
 		"/a.lua",

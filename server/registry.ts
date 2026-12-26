@@ -245,9 +245,10 @@ export class Registry {
 			])
 			this.Db.run(
 				`UPDATE packages SET current=(
-				SELECT max(revision) FROM revisions WHERE name=? AND blocked=0 AND revision < ?
-			) WHERE name=? AND current IN (SELECT revision FROM revisions WHERE name=? AND blocked=1)`,
-				[Name, Revision, Name, Name],
+					SELECT max(revision) FROM revisions
+					WHERE name=packages.name AND blocked=0 AND revision < packages.current
+				) WHERE name=? AND current IN (SELECT revision FROM revisions WHERE name=? AND blocked=1)`,
+				[Name, Name],
 			)
 		})
 	}
