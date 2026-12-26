@@ -1,3 +1,13 @@
 {
-	"globals": ["game", "crypt", "isfile", "readfile", "writefile", "isfolder", "makefolder", "task"]
+	"globals": [
+		"game",
+		"crypt",
+		"loadstring",
+		"isfile",
+		"readfile",
+		"writefile",
+		"isfolder",
+		"makefolder",
+		"task"
+	]
 }
