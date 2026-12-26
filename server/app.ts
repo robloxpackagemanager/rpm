@@ -66,7 +66,7 @@ export function CreateApp(
 				frameAncestors: ["'none'"],
 				formAction: ["'self'"],
 			},
-			referrerPolicy: "no-referrer",
+			referrerPolicy: "same-origin",
 			strictTransportSecurity: Config.origin.startsWith("https:"),
 		}),
 	)
