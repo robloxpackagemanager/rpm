@@ -1,0 +1,30 @@
+{
+  "name": "rpm",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "start": "bun server/index.ts",
+    "dev": "bun --watch server/index.ts",
+    "demo": "bun server/index.ts --demo",
+    "build": "bun server/cli.ts build",
+    "registry": "bun server/cli.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "check": "bun run typecheck && bun test && prettier --check ."
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "6.0.0",
+    "@fontsource-variable/geist-mono": "6.0.0",
+    "@octokit/auth-app": "8.3.1",
+    "@octokit/webhooks-methods": "6.0.0",
+    "@phosphor-icons/core": "2.1.1",
+    "hono": "5.0.6"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  }
+}

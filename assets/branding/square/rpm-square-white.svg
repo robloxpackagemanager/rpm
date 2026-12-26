@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1980" height="760" viewBox="0 0 99 38" role="img" shape-rendering="crispEdges">
+  <title>rpm</title>
+  <g fill="#FFFFFF">
+    <path d="M0 0H25V14H15V9H10V28H0Z"/>
+    <g transform="translate(-3 0)">
+      <path fill-rule="evenodd" d="M30 0H60V28H40V38H30Z M40 9H50V18H40Z"/>
+      <path d="M62 0H102V28H92V9H87V28H77V9H72V28H62Z"/>
+    </g>
+  </g>
+</svg>

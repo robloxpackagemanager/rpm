@@ -1,0 +1,16 @@
+.tools/
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+dist/
+.rpm/
+*.sqlite*
+*.log
+*.pem
+coverage/
+.DS_Store
+assets/branding/*
+!assets/branding/square/
+assets/branding/square/rpm-square-preview.png

@@ -1,0 +1,6 @@
+assets
+.tools
+data
+dist
+node_modules
+bun.lock
