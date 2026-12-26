@@ -6,6 +6,7 @@ const Fonts = "node_modules/@fontsource-variable/"
 const Files: Record<string, string> = {
 	"site.js": "website/assets/site.js",
 	"site.css": "website/assets/site.css",
+	"conveyor.png": "website/assets/conveyor.png",
 	"packages.png": "website/assets/packages.png",
 	"rpm.svg": Branding + "rpm-square.svg",
 	"favicon.png": Branding + "rpm-square-favicon-32.png",

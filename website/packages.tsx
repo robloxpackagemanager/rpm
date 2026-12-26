@@ -70,7 +70,7 @@ export function PackagesPage(
 				</div>
 				<img
 					class="packages-art"
-					src="/assets/packages.png"
+					src="/assets/conveyor.png"
 					width="360"
 					height="240"
 					alt=""

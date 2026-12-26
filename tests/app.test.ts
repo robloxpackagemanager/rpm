@@ -140,6 +140,7 @@ test("page source and script tags cannot leak into another package's page", asyn
 		"/p/@local/queue",
 		"/healthz",
 		"/assets/rpm.svg",
+		"/assets/conveyor.png",
 		"/assets/mono.woff2",
 	]) {
 		const Response = await App.request(Route)
