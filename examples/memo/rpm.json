@@ -1,6 +1,6 @@
 {
-  "name": "memo",
-  "description": "Cache the result of a function for each input.",
-  "version": "1.0.0",
-  "main": "init.luau"
+	"name": "memo",
+	"description": "Cache the result of a function for each input.",
+	"version": "1.0.0",
+	"main": "init.luau"
 }

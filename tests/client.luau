@@ -1,87 +1,87 @@
-local new = require("../client/source")
+local Create = require("../client/source")
 
-local a = string.rep("a", 64)
-local b = string.rep("b", 64)
-local packages = { ["@dev/signal"] = { 1, a } }
-local aliases = { signal = "@dev/signal" }
-local cache = {}
-local downloads, refreshes, loads = 0, 0, 0
-local bad = false
+local FirstHash = string.rep("a", 64)
+local SecondHash = string.rep("b", 64)
+local Packages = { ["@dev/signal"] = { 1, FirstHash } }
+local Aliases = { signal = "@dev/signal" }
+local Cache = {}
+local Downloads, Refreshes, Loads = 0, 0, 0
+local Bad = false
 
-local host = {}
+local Host = {}
 
-function host.read(key)
-	return cache[key]
+function Host.Read(Key)
+	return Cache[Key]
 end
 
-function host.write(key, value)
-	cache[key] = value
+function Host.Write(Key, Value)
+	Cache[Key] = Value
 end
 
-function host.get(url)
-	if url == "https://rpm.test/registry.json" then
-		refreshes += 1
+function Host.Get(Url)
+	if Url == "https://rpm.test/registry.json" then
+		Refreshes += 1
 		return "index"
 	end
-	downloads += 1
-	if bad then
+	Downloads += 1
+	if Bad then
 		return "wrong body"
 	end
-	if url == "https://rpm.test/packages/@dev/signal/1" then
+	if Url == "https://rpm.test/packages/@dev/signal/1" then
 		return "first"
 	end
-	assert(url == "https://rpm.test/packages/@dev/memo/2")
+	assert(Url == "https://rpm.test/packages/@dev/memo/2")
 	return "second"
 end
 
-function host.decode(value)
-	assert(value == "index")
+function Host.Decode(Value)
+	assert(Value == "index")
 	return {
-		packages = { ["@dev/signal"] = { 2, b }, ["@dev/memo"] = { 2, b } },
+		packages = { ["@dev/signal"] = { 2, SecondHash }, ["@dev/memo"] = { 2, SecondHash } },
 		aliases = { memo = "@dev/memo", signal = "@dev/memo" },
 	}
 end
 
-function host.hash(source)
-	return ({ first = a, second = b })[source]
+function Host.Hash(Source)
+	return ({ first = FirstHash, second = SecondHash })[Source]
 end
 
-function host.load(source)
-	loads += 1
-	if source == "second" then
+function Host.Load(Source)
+	Loads += 1
+	if Source == "second" then
 		return false
 	end
-	return { source = source }
+	return { Source = Source }
 end
 
-local function start()
-	return new("https://rpm.test", table.clone(packages), table.clone(aliases), host)
+local function Start()
+	return Create("https://rpm.test", table.clone(Packages), table.clone(Aliases), Host)
 end
 
-local client = start()
-local signal = client.require("signal")
-assert(client.require("@dev/signal") == signal)
-assert(loads == 1 and downloads == 1 and refreshes == 0)
+local Client = Start()
+local Signal = Client.require("signal")
+assert(Client.require("@dev/signal") == Signal)
+assert(Loads == 1 and Downloads == 1 and Refreshes == 0)
 
-assert(start().require("signal").source == "first")
-assert(loads == 2 and downloads == 1)
+assert(Start().require("signal").Source == "first")
+assert(Loads == 2 and Downloads == 1)
 
-cache[a] = "corrupted"
-assert(start().require("signal").source == "first")
-assert(downloads == 2 and cache[a] == "first")
+Cache[FirstHash] = "corrupted"
+assert(Start().require("signal").Source == "first")
+assert(Downloads == 2 and Cache[FirstHash] == "first")
 
-assert(client.require("memo") == false)
-assert(client.require("memo") == false)
-assert(client.require("signal") == signal)
-assert(not pcall(client.require, "missing"))
-assert(not pcall(client.require, "@dev/../bad"))
-assert(loads == 4 and downloads == 3 and refreshes == 1)
+assert(Client.require("memo") == false)
+assert(Client.require("memo") == false)
+assert(Client.require("signal") == Signal)
+assert(not pcall(Client.require, "missing"))
+assert(not pcall(Client.require, "@dev/../bad"))
+assert(Loads == 4 and Downloads == 3 and Refreshes == 1)
 
-cache[a] = nil
-bad = true
-client = start()
-assert(not pcall(client.require, "signal"))
-assert(not cache[a] and loads == 4)
-bad = false
-assert(client.require("signal").source == "first")
+Cache[FirstHash] = nil
+Bad = true
+Client = Start()
+assert(not pcall(Client.require, "signal"))
+assert(not Cache[FirstHash] and Loads == 4)
+Bad = false
+assert(Client.require("signal").Source == "first")
 print("client cache and lookup checks passed")

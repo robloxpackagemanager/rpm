@@ -3,53 +3,59 @@ import { randomUUID } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { promisify } from "node:util"
-import { digest, Problem, sourceLimit } from "./package"
+import { Digest, Problem, SourceLimit } from "./package"
 
-const compile = promisify(execFile)
+const Compile = promisify(execFile)
 
 export class Storage {
-  readonly objects: string
+	readonly Objects: string
 
-  constructor(directory: string) {
-    this.objects = join(directory, "objects")
-    mkdirSync(this.objects, { recursive: true })
-  }
+	constructor(Directory: string) {
+		this.Objects = join(Directory, "objects")
+		mkdirSync(this.Objects, { recursive: true })
+	}
 
-  read(hash: string) {
-    const source = readFileSync(join(this.objects, hash), "utf8")
-    if (digest(source) !== hash) throw new Problem("The stored module failed its checksum.", 503)
-    return source
-  }
+	Read(Hash: string) {
+		const Source = readFileSync(join(this.Objects, Hash), "utf8")
+		if (Digest(Source) !== Hash)
+			throw new Problem("The stored module failed its checksum.", 503)
+		return Source
+	}
 
-  async save(source: string) {
-    if (!source.trim() || source.includes("\0")) throw new Problem("Expected Luau source.")
-    if (Buffer.byteLength(source) > sourceLimit) throw new Problem("The module exceeds 1 MiB.", 413)
+	async Save(Source: string) {
+		if (!Source.trim() || Source.includes("\0")) throw new Problem("Expected Luau source.")
+		if (Buffer.byteLength(Source) > SourceLimit)
+			throw new Problem("The module exceeds 1 MiB.", 413)
 
-    const hash = digest(source)
-    const finalPath = join(this.objects, hash)
-    if (existsSync(finalPath)) {
-      this.read(hash)
-      return hash
-    }
+		const Hash = Digest(Source)
+		const FinalPath = join(this.Objects, Hash)
+		if (existsSync(FinalPath)) {
+			this.Read(Hash)
+			return Hash
+		}
 
-    const temp = join(this.objects, `.${randomUUID()}.luau`)
-    writeFileSync(temp, source, { flag: "wx", mode: 0o600 })
-    try {
-      // Compile the file without running publisher code or passing in server secrets.
-      await compile("luau-compile", ["--null", temp], {
-        timeout: 5000,
-        maxBuffer: 32768,
-        windowsHide: true,
-        env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
-      }).catch((error) => {
-        if (error.code === "ENOENT") throw new Problem("Install luau-compile on the server.", 503)
-        const location = error.stderr?.match(/\(\d+,\d+\)/)?.[0]
-        throw new Problem(`Luau compilation failed${location ? " at " + location : ""}.`, 422)
-      })
-      renameSync(temp, finalPath)
-      return hash
-    } finally {
-      rmSync(temp, { force: true })
-    }
-  }
+		const Temp = join(this.Objects, `.${randomUUID()}.luau`)
+		writeFileSync(Temp, Source, { flag: "wx", mode: 0o600 })
+		try {
+			// Compile the file without running publisher code or passing in server secrets.
+			await Compile("luau-compile", ["--null", Temp], {
+				timeout: 5000,
+				maxBuffer: 32768,
+				windowsHide: true,
+				env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot },
+			}).catch((Failure) => {
+				if (Failure.code === "ENOENT")
+					throw new Problem("Install luau-compile on the server.", 503)
+				const Location = Failure.stderr?.match(/\(\d+,\d+\)/)?.[0]
+				throw new Problem(
+					`Luau compilation failed${Location ? " at " + Location : ""}.`,
+					422,
+				)
+			})
+			renameSync(Temp, FinalPath)
+			return Hash
+		} finally {
+			rmSync(Temp, { force: true })
+		}
+	}
 }

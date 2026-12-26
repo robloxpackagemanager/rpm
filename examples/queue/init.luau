@@ -1,28 +1,28 @@
 local Queue = {}
 
-function Queue.new()
-	local items = {}
-	local first, last = 1, 0
-	local queue = {}
+function Queue.New()
+	local Items = {}
+	local First, Last = 1, 0
+	local Instance = {}
 
-	function queue.push(item)
-		assert(item ~= nil, "expected a value")
-		last += 1
-		items[last] = item
+	function Instance.Push(Item)
+		assert(Item ~= nil, "expected a value")
+		Last += 1
+		Items[Last] = Item
 	end
 
-	function queue.pop()
-		if first > last then
+	function Instance.Pop()
+		if First > Last then
 			return nil
 		end
 
-		local item = items[first]
-		items[first] = nil
-		first += 1
-		return item
+		local Item = Items[First]
+		Items[First] = nil
+		First += 1
+		return Item
 	end
 
-	return queue
+	return Instance
 end
 
 return Queue

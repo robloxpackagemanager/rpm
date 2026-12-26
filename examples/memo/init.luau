@@ -1,10 +1,10 @@
-return function(fn)
-	local values = {}
+return function(Compute)
+	local Values = {}
 
-	return function(key)
-		if values[key] == nil then
-			values[key] = fn(key)
+	return function(Key)
+		if Values[Key] == nil then
+			Values[Key] = Compute(Key)
 		end
-		return values[key]
+		return Values[Key]
 	end
 end

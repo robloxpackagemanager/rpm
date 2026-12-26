@@ -2,115 +2,115 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { build } from "../server/build"
-import { examples } from "../server/demo"
-import { digest, parseManifest, textFile } from "../server/package"
+import { BuildClient } from "../server/build"
+import { Examples } from "../server/demo"
+import { Digest, ParseManifest, TextFile } from "../server/package"
 import { Registry } from "../server/registry"
 
-const origin = "http://127.0.0.1:3473"
-const manifest = parseManifest('{"name":"test","main":"init.luau","description":"hello"}')
-const name = "@alice/test"
+const Origin = "http://127.0.0.1:3473"
+const Manifest = ParseManifest('{"name":"test","main":"init.luau","description":"hello"}')
+const Name = "@alice/test"
 
-let directory: string
-let registry: Registry
+let Directory: string
+let Store: Registry
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "rpm-registry-"))
-  registry = new Registry(directory, origin)
+	Directory = mkdtempSync(join(tmpdir(), "rpm-registry-"))
+	Store = new Registry(Directory, Origin)
 })
 
 afterEach(() => {
-  registry.close()
-  rmSync(directory, { recursive: true, force: true })
+	Store.Close()
+	rmSync(Directory, { recursive: true, force: true })
 })
 
-function publish(source: string) {
-  return registry.publish({ owner: "alice", manifest, source })
+function Publish(Source: string) {
+	return Store.Publish({ owner: "alice", manifest: Manifest, source: Source })
 }
 
 test("publishes once, keeps the previous source and rebuilds the short name", async () => {
-  const first = await publish("return 1")
-  expect(first.revision).toBe(1)
-  registry.alias("test", name)
-  const old = registry.snapshot()
-  expect(JSON.parse(old.registry)).toEqual({
-    packages: { [name]: [1, digest("return 1")] },
-    aliases: { test: name },
-  })
-  expect(old.client).toContain('["test"] = "@alice/test"')
-  expect((await publish("return 1")).revision).toBe(1)
-  expect((await publish("return 2")).revision).toBe(2)
-  expect(registry.snapshot().etag).not.toBe(old.etag)
-  expect(registry.source(name, 1)).toBe("return 1")
-  expect(registry.find("test")?.revision).toBe(2)
-  registry.rollback(name, 1)
-  expect(registry.snapshot().etag).toBe(old.etag)
-  expect((await publish("return 3")).revision).toBe(3)
-  registry.unalias("test")
-  expect(registry.find("test")).toBeNull()
+	const First = await Publish("return 1")
+	expect(First.revision).toBe(1)
+	Store.Alias("test", Name)
+	const Old = Store.Snapshot()
+	expect(JSON.parse(Old.registry)).toEqual({
+		packages: { [Name]: [1, Digest("return 1")] },
+		aliases: { test: Name },
+	})
+	expect(Old.client).toContain('["test"] = "@alice/test"')
+	expect((await Publish("return 1")).revision).toBe(1)
+	expect((await Publish("return 2")).revision).toBe(2)
+	expect(Store.Snapshot().etag).not.toBe(Old.etag)
+	expect(Store.Source(Name, 1)).toBe("return 1")
+	expect(Store.Find("test")?.revision).toBe(2)
+	Store.Rollback(Name, 1)
+	expect(Store.Snapshot().etag).toBe(Old.etag)
+	expect((await Publish("return 3")).revision).toBe(3)
+	Store.Unalias("test")
+	expect(Store.Find("test")).toBeNull()
 })
 
 test("a syntax error or failed client build leaves the published revision alone", async () => {
-  await publish("return 1")
-  const snapshot = registry.snapshot()
-  await expect(publish("return +")).rejects.toThrow("compilation failed")
-  registry.db.run(
-    "CREATE TRIGGER reject_update BEFORE INSERT ON builds BEGIN SELECT RAISE(ABORT,'full'); END",
-  )
-  await expect(publish("return 3")).rejects.toThrow()
-  expect(registry.snapshot()).toEqual(snapshot)
-  expect(registry.history(name)).toHaveLength(1)
+	await Publish("return 1")
+	const Snapshot = Store.Snapshot()
+	await expect(Publish("return +")).rejects.toThrow("compilation failed")
+	Store.Db.run(
+		"CREATE TRIGGER reject_update BEFORE INSERT ON builds BEGIN SELECT RAISE(ABORT,'full'); END",
+	)
+	await expect(Publish("return 3")).rejects.toThrow()
+	expect(Store.Snapshot()).toEqual(Snapshot)
+	expect(Store.History(Name)).toHaveLength(1)
 })
 
 test("compilation doesn't run a module and the build contains no module code", async () => {
-  const source = 'error("do not run on the server")'
-  const row = await publish(source)
-  expect(registry.snapshot().client).not.toContain(source)
-  writeFileSync(join(directory, "objects", row.digest), "return 1")
-  expect(() => registry.source(name, 1)).toThrow("checksum")
+	const Source = 'error("do not run on the server")'
+	const Row = await Publish(Source)
+	expect(Store.Snapshot().client).not.toContain(Source)
+	writeFileSync(join(Directory, "objects", Row.digest), "return 1")
+	expect(() => Store.Source(Name, 1)).toThrow("checksum")
 })
 
 test("blocking a bad revision restores a working one and prevents a repeat publish", async () => {
-  await publish("return 1")
-  await publish("return 2")
-  registry.alias("test", name)
-  registry.block(name, 2)
-  expect(registry.find("test")?.revision).toBe(1)
-  expect(() => registry.source(name, 2)).toThrow("withdrawn")
-  await expect(publish("return 2")).rejects.toThrow("blocked")
-  registry.block(name)
-  expect(registry.find("test")).toBeNull()
-  expect(() => registry.source(name, 1)).toThrow()
-  await expect(publish("return 3")).rejects.toThrow("blocked")
-  expect(JSON.parse(registry.snapshot().registry)).toEqual({ packages: {}, aliases: {} })
+	await Publish("return 1")
+	await Publish("return 2")
+	Store.Alias("test", Name)
+	Store.Block(Name, 2)
+	expect(Store.Find("test")?.revision).toBe(1)
+	expect(() => Store.Source(Name, 2)).toThrow("withdrawn")
+	await expect(Publish("return 2")).rejects.toThrow("blocked")
+	Store.Block(Name)
+	expect(Store.Find("test")).toBeNull()
+	expect(() => Store.Source(Name, 1)).toThrow()
+	await expect(Publish("return 3")).rejects.toThrow("blocked")
+	expect(JSON.parse(Store.Snapshot().registry)).toEqual({ packages: {}, aliases: {} })
 })
 
 test("rejects unsafe names, paths and non-text files", () => {
-  for (const main of [
-    "/a.lua",
-    "..\\\\a.lua",
-    "src/../a.lua",
-    "http://bad/hello.lua",
-    "CON:foo.lua",
-    "folder/.env",
-  ]) {
-    expect(() => parseManifest(JSON.stringify({ name: "ok", main }))).toThrow()
-  }
-  for (const bad of ['"\\nreturn 2', "../bad", "A", "@a/b", ""]) {
-    expect(() => parseManifest(JSON.stringify({ name: bad, main: "init.luau" }))).toThrow()
-  }
-  expect(() => build(origin, [], [{ name: '"\\n', target: name }])).toThrow()
-  expect(() => textFile(new Uint8Array([0xff]), 1)).toThrow()
-  expect(() => textFile(new Uint8Array(100), 12)).toThrow()
+	for (const Main of [
+		"/a.lua",
+		"..\\\\a.lua",
+		"src/../a.lua",
+		"http://bad/hello.lua",
+		"CON:foo.lua",
+		"folder/.env",
+	]) {
+		expect(() => ParseManifest(JSON.stringify({ name: "ok", main: Main }))).toThrow()
+	}
+	for (const Bad of ['"\\nreturn 2', "../bad", "A", "@a/b", ""]) {
+		expect(() => ParseManifest(JSON.stringify({ name: Bad, main: "init.luau" }))).toThrow()
+	}
+	expect(() => BuildClient(Origin, [], [{ name: '"\\n', target: Name }])).toThrow()
+	expect(() => TextFile(new Uint8Array([0xff]), 1)).toThrow()
+	expect(() => TextFile(new Uint8Array(100), 12)).toThrow()
 })
 
 test("demo data is repeatable and survives reopening the database", async () => {
-  await examples(registry)
-  const snapshot = registry.snapshot()
-  registry.close()
-  registry = new Registry(directory, origin)
-  await examples(registry)
-  expect(registry.search("queue")).toHaveLength(1)
-  expect(registry.search()).toHaveLength(4)
-  expect(registry.snapshot()).toEqual(snapshot)
+	await Examples(Store)
+	const Snapshot = Store.Snapshot()
+	Store.Close()
+	Store = new Registry(Directory, Origin)
+	await Examples(Store)
+	expect(Store.Search("queue")).toHaveLength(1)
+	expect(Store.Search()).toHaveLength(4)
+	expect(Store.Snapshot()).toEqual(Snapshot)
 })

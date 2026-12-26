@@ -1,48 +1,49 @@
 import { readFileSync } from "node:fs"
-import { atRoot } from "./config"
-import { digest } from "./package"
+import { AtRoot } from "./config"
+import { Digest } from "./package"
 
 export type Entry = { name: string; revision: number; digest: string }
 export type Alias = { name: string; target: string }
 export type Build = { client: string; registry: string; etag: string }
 
-const source = readFileSync(atRoot("client", "source.luau"), "utf8").trim()
-const lune = readFileSync(atRoot("client", "lune.luau"), "utf8").trim()
+const Source = readFileSync(AtRoot("client", "source.luau"), "utf8").trim()
 
-function literal(value: string) {
-  if (!/^[a-zA-Z0-9\-_.@:/[\]]+$/.test(value)) throw new Error("Invalid registry entry.")
-  return JSON.stringify(value)
+function Literal(Value: string) {
+	if (!/^[a-zA-Z0-9\-_.@:/[\]]+$/.test(Value)) throw new Error("Invalid registry entry.")
+	return JSON.stringify(Value)
 }
 
-export function build(origin: string, entries: Entry[], aliases: Alias[]): Build {
-  const packages = Object.fromEntries(entries.map((e) => [e.name, [e.revision, e.digest]]))
-  const names = Object.fromEntries(aliases.map((a) => [a.name, a.target]))
+export function BuildClient(Origin: string, Entries: Entry[], Aliases: Alias[]): Build {
+	const Packages = Object.fromEntries(
+		Entries.map((Entry) => [Entry.name, [Entry.revision, Entry.digest]]),
+	)
+	const Names = Object.fromEntries(Aliases.map((Alias) => [Alias.name, Alias.target]))
 
-  const client = [
-    "local packages = {",
-    ...entries.map((e) => `\t[${literal(e.name)}] = { ${e.revision}, ${literal(e.digest)} },`),
-    "}",
-    "",
-    "local aliases = {",
-    ...aliases.map((a) => `\t[${literal(a.name)}] = ${literal(a.target)},`),
-    "}",
-    "",
-    "local function client()",
-    source,
-    "end",
-    "",
-    "local function defaultHost()",
-    lune,
-    "end",
-    "",
-    "local host = ...",
-    `return client()(${literal(origin)}, packages, aliases, host or defaultHost())`,
-    "",
-  ].join("\n")
+	const Client = [
+		"local Packages = {",
+		...Entries.map(
+			(Entry) =>
+				`\t[${Literal(Entry.name)}] = { ${Entry.revision}, ${Literal(Entry.digest)} },`,
+		),
+		"}",
+		"",
+		"local Aliases = {",
+		...Aliases.map((Alias) => `\t[${Literal(Alias.name)}] = ${Literal(Alias.target)},`),
+		"}",
+		"",
+		"local function CreateClient()",
+		Source.split("\n")
+			.map((Line) => (Line ? "\t" + Line : ""))
+			.join("\n"),
+		"end",
+		"",
+		`return CreateClient()(${Literal(Origin)}, Packages, Aliases)`,
+		"",
+	].join("\n")
 
-  return {
-    client,
-    registry: JSON.stringify({ packages, aliases: names }),
-    etag: `"${digest(client)}"`,
-  }
+	return {
+		client: Client,
+		registry: JSON.stringify({ packages: Packages, aliases: Names }),
+		etag: `"${Digest(Client)}"`,
+	}
 }

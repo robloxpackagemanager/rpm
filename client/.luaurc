@@ -1,0 +1,3 @@
+{
+	"globals": ["game", "crypt", "isfile", "readfile", "writefile", "isfolder", "makefolder", "task"]
+}

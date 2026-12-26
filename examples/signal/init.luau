@@ -1,25 +1,25 @@
 local Signal = {}
 
-function Signal.new()
-	local listeners = {}
-	local signal = {}
+function Signal.New()
+	local Listeners = {}
+	local Instance = {}
 
-	function signal.connect(callback)
-		local key = {}
-		listeners[key] = callback
+	function Instance.Connect(Callback)
+		local Key = {}
+		Listeners[Key] = Callback
 
 		return function()
-			listeners[key] = nil
+			Listeners[Key] = nil
 		end
 	end
 
-	function signal.fire(...)
-		for _, callback in pairs(table.clone(listeners)) do
-			callback(...)
+	function Instance.Fire(...)
+		for _, Callback in table.clone(Listeners) do
+			Callback(...)
 		end
 	end
 
-	return signal
+	return Instance
 end
 
 return Signal

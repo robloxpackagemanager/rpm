@@ -1,6 +1,6 @@
 {
-  "name": "concurrency",
-  "description": "Run Luau jobs in rounds and collect their results in order.",
-  "version": "1.0.0",
-  "main": "init.luau"
+	"name": "concurrency",
+	"description": "Run Luau jobs in rounds and collect their results in order.",
+	"version": "1.0.0",
+	"main": "init.luau"
 }

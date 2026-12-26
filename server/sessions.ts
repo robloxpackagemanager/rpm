@@ -4,98 +4,98 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie"
 import type { GitHub, Viewer } from "./github"
 import { Problem } from "./package"
 
-function nonce() {
-  return randomBytes(32).toString("base64url")
+function Nonce() {
+	return randomBytes(32).toString("base64url")
 }
 
 type Expiring<T> = { value: T; expires: number }
 
 class Tickets<T> {
-  private values = new Map<string, Expiring<T>>()
+	private Values = new Map<string, Expiring<T>>()
 
-  issue(value: T, seconds: number) {
-    const now = Date.now()
-    for (const [key, stored] of this.values) {
-      if (stored.expires > now) break
-      this.values.delete(key)
-    }
-    if (this.values.size >= 5000) throw new Problem("Too many sign-ins. Try again later.", 429)
-    const key = nonce()
-    this.values.set(key, { value, expires: now + seconds * 1000 })
-    return key
-  }
+	Issue(Value: T, Seconds: number) {
+		const Now = Date.now()
+		for (const [Key, Stored] of this.Values) {
+			if (Stored.expires > Now) break
+			this.Values.delete(Key)
+		}
+		if (this.Values.size >= 5000) throw new Problem("Too many sign-ins. Try again later.", 429)
+		const Key = Nonce()
+		this.Values.set(Key, { value: Value, expires: Now + Seconds * 1000 })
+		return Key
+	}
 
-  get(key?: string) {
-    if (!key) return
-    const entry = this.values.get(key)
-    if (entry && entry.expires > Date.now()) return entry.value
-    this.values.delete(key)
-  }
+	Get(Key?: string) {
+		if (!Key) return
+		const Entry = this.Values.get(Key)
+		if (Entry && Entry.expires > Date.now()) return Entry.value
+		this.Values.delete(Key)
+	}
 
-  remove(key?: string) {
-    if (key) this.values.delete(key)
-  }
+	Remove(Key?: string) {
+		if (Key) this.Values.delete(Key)
+	}
 }
 
 export class Sessions {
-  private readonly attempts = new Tickets<string>()
-  private readonly users = new Tickets<Viewer>()
+	private readonly Attempts = new Tickets<string>()
+	private readonly Users = new Tickets<Viewer>()
 
-  constructor(
-    private readonly github: GitHub,
-    private readonly origin: string,
-  ) {}
+	constructor(
+		private readonly GitHubApp: GitHub,
+		private readonly Origin: string,
+	) {}
 
-  private get callback() {
-    return this.origin + "/auth/callback"
-  }
+	private get Callback() {
+		return this.Origin + "/auth/callback"
+	}
 
-  private cookie(c: Context, name: string, value: string, maxAge: number) {
-    setCookie(c, name, value, {
-      path: "/",
-      secure: this.origin.startsWith("https:"),
-      httpOnly: true,
-      sameSite: "Lax",
-      maxAge,
-    })
-  }
+	private Cookie(Ctx: Context, Name: string, Value: string, MaxAge: number) {
+		setCookie(Ctx, Name, Value, {
+			path: "/",
+			secure: this.Origin.startsWith("https:"),
+			httpOnly: true,
+			sameSite: "Lax",
+			maxAge: MaxAge,
+		})
+	}
 
-  start(c: Context) {
-    const verifier = nonce()
-    const state = this.attempts.issue(verifier, 600)
-    this.cookie(c, "rpm_state", state, 600)
-    const params = new URLSearchParams({
-      client_id: this.github.config.clientId,
-      redirect_uri: this.callback,
-      state,
-      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-      code_challenge_method: "S256",
-    })
-    return c.redirect(`https://github.com/login/oauth/authorize?${params}`)
-  }
+	Start(Ctx: Context) {
+		const Verifier = Nonce()
+		const State = this.Attempts.Issue(Verifier, 600)
+		this.Cookie(Ctx, "rpm_state", State, 600)
+		const Params = new URLSearchParams({
+			client_id: this.GitHubApp.Config.clientId,
+			redirect_uri: this.Callback,
+			state: State,
+			code_challenge: createHash("sha256").update(Verifier).digest("base64url"),
+			code_challenge_method: "S256",
+		})
+		return Ctx.redirect(`https://github.com/login/oauth/authorize?${Params}`)
+	}
 
-  async finish(c: Context) {
-    const state = getCookie(c, "rpm_state")
-    const verifier = this.attempts.get(state)
-    const code = c.req.query("code")
-    if (!code || !verifier || state !== c.req.query("state"))
-      throw new Problem("This sign-in expired. Start again.", 401)
+	async Finish(Ctx: Context) {
+		const State = getCookie(Ctx, "rpm_state")
+		const Verifier = this.Attempts.Get(State)
+		const Code = Ctx.req.query("code")
+		if (!Code || !Verifier || State !== Ctx.req.query("state"))
+			throw new Problem("This sign-in expired. Start again.", 401)
 
-    this.attempts.remove(state)
-    deleteCookie(c, "rpm_state", { path: "/" })
-    const user = await this.github.signIn(code, verifier, this.callback)
-    this.users.remove(getCookie(c, "rpm_session"))
-    this.cookie(c, "rpm_session", this.users.issue(user, 3600), 3600)
-    return c.redirect("/publish", 303)
-  }
+		this.Attempts.Remove(State)
+		deleteCookie(Ctx, "rpm_state", { path: "/" })
+		const User = await this.GitHubApp.SignIn(Code, Verifier, this.Callback)
+		this.Users.Remove(getCookie(Ctx, "rpm_session"))
+		this.Cookie(Ctx, "rpm_session", this.Users.Issue(User, 3600), 3600)
+		return Ctx.redirect("/publish", 303)
+	}
 
-  viewer(c: Context) {
-    return this.users.get(getCookie(c, "rpm_session"))
-  }
+	Viewer(Ctx: Context) {
+		return this.Users.Get(getCookie(Ctx, "rpm_session"))
+	}
 
-  logout(c: Context) {
-    this.users.remove(getCookie(c, "rpm_session"))
-    deleteCookie(c, "rpm_session", { path: "/" })
-    return c.redirect("/", 303)
-  }
+	Logout(Ctx: Context) {
+		this.Users.Remove(getCookie(Ctx, "rpm_session"))
+		deleteCookie(Ctx, "rpm_session", { path: "/" })
+		return Ctx.redirect("/", 303)
+	}
 }
