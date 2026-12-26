@@ -84,4 +84,62 @@ assert(not pcall(Client.require, "signal"))
 assert(not Cache[FirstHash] and Loads == 4)
 Bad = false
 assert(Client.require("signal").Source == "first")
+
+local Get = Host.Get
+local function Parallel(ShouldFail)
+	local Requests = 0
+	local Results = {}
+	local Shared = Start()
+	Cache[SecondHash] = nil
+	Host.Wait = coroutine.yield
+	Host.Get = function(Url)
+		Requests += 1
+		coroutine.yield()
+		return Get(Url)
+	end
+
+	local Threads = {}
+	for Index, Name in { "memo", "@dev/memo" } do
+		Threads[Index] = coroutine.create(function()
+			Results[Index] = { pcall(Shared.require, Name) }
+		end)
+	end
+
+	Bad = ShouldFail
+	for _ = 1, 4 do
+		for _, Thread in Threads do
+			if coroutine.status(Thread) ~= "dead" then
+				assert(coroutine.resume(Thread))
+			end
+		end
+	end
+	assert(Requests == 2, "expected one index lookup and one module download")
+	assert(#Results == 2)
+	for _, Result in Results do
+		assert(Result[1] == not ShouldFail)
+		if ShouldFail then
+			assert(Result[2]:find("checksum mismatch", 1, true))
+		else
+			assert(Result[2] == false)
+		end
+	end
+	Host.Get = Get
+	Bad = false
+	assert(Shared.require("memo") == false)
+end
+
+Parallel(false)
+Parallel(true)
+
+local ReadOnly = table.clone(Host)
+ReadOnly.Read = function()
+	error("cannot read")
+end
+ReadOnly.Write = function()
+	error("cannot write")
+end
+local Fallback = Create("https://rpm.test", Packages, Aliases, ReadOnly)
+assert(Fallback.require("signal").Source == "first")
+assert(not pcall(Fallback.require, "@-dev/signal"))
+assert(not pcall(Fallback.require, "@dev-/signal"))
 print("client cache and lookup checks passed")

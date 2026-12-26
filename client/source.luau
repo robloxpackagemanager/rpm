@@ -77,7 +77,7 @@ local function ValidName(Name)
 
 	local Scope, Short = Name:match("^@([a-z0-9%-]+)/([a-z][a-z0-9_%-]*)$")
 	if Scope then
-		return #Scope <= 39 and #Short <= 48
+		return #Scope <= 39 and #Short <= 48 and not Scope:match("^%-") and not Scope:match("%-$")
 	end
 
 	return #Name <= 48 and Name:match("^[a-z][a-z0-9_%-]*$") ~= nil
@@ -100,6 +100,33 @@ return function(Origin, Packages, Aliases, Host)
 	local Loaded = {}
 	local Pending = {}
 	local Refreshed = false
+
+	local function Once(Key, Run, ...)
+		local Request = Pending[Key]
+		if Request then
+			assert(Request.Thread ~= coroutine.running(), "rpm: circular import of " .. Key)
+			assert(Host.Wait, "rpm: already loading " .. Key)
+			repeat
+				Host.Wait()
+			until Request.Done
+		else
+			Request = { Thread = coroutine.running() }
+			Pending[Key] = Request
+			local Ok, Value = pcall(Run, ...)
+			if Ok then
+				Request.Value = Value
+			else
+				Request.Failure = tostring(Value)
+			end
+			Request.Done = true
+			Pending[Key] = nil
+		end
+
+		if Request.Failure then
+			error(Request.Failure, 2)
+		end
+		return Request.Value
+	end
 
 	local function Refresh()
 		local Index = Host.Decode(Host.Get(Origin .. "/registry.json"))
@@ -125,7 +152,7 @@ return function(Origin, Packages, Aliases, Host)
 
 		local Target = Aliases[Name] or Name
 		if not Packages[Target] and not Refreshed then
-			Refresh()
+			Once("registry", Refresh)
 			Target = Aliases[Name] or Name
 		end
 
@@ -148,45 +175,20 @@ return function(Origin, Packages, Aliases, Host)
 		return Source
 	end
 
+	local function Load(Target, Revision, Hash)
+		local Source = Fetch(Target, Revision, Hash)
+		local Value = Host.Load(Source, Target)
+		assert(Value ~= nil, "rpm: " .. Target .. " did not return a value")
+		Loaded[Target] = Value
+		return Value
+	end
+
 	function rpm.require(Name)
 		local Target, Revision, Hash = Resolve(Name)
 		if Loaded[Target] ~= nil then
 			return Loaded[Target]
 		end
-
-		local Request = Pending[Target]
-		if Request then
-			assert(Request.Thread ~= coroutine.running(), "rpm: circular import of " .. Target)
-			assert(Host.Wait, "rpm: already loading " .. Target)
-			repeat
-				Host.Wait()
-			until Request.Done
-
-			if Request.Failed then
-				error(Request.Failed, 2)
-			end
-			return Loaded[Target]
-		end
-
-		Request = { Thread = coroutine.running() }
-		Pending[Target] = Request
-
-		local Ok, Result = pcall(function()
-			local Source = Fetch(Target, Revision, Hash)
-			local Value = Host.Load(Source, Target)
-			assert(Value ~= nil, "rpm: " .. Target .. " did not return a value")
-			return Value
-		end)
-
-		Pending[Target] = nil
-		Request.Done = true
-		if not Ok then
-			Request.Failed = tostring(Result)
-			error(Request.Failed, 2)
-		end
-
-		Loaded[Target] = Result
-		return Result
+		return Once(Target, Load, Target, Revision, Hash)
 	end
 
 	return table.freeze(rpm)

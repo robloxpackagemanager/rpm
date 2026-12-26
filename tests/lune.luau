@@ -74,4 +74,8 @@ assert(Start().require("concurrency").Run and Hits == 3)
 
 assert(not pcall(rpm.require, "missing") and Hits == 4)
 assert(not pcall(rpm.require, "still-missing") and Hits == 4)
+local Greeting = rpm.require("@robloxpackagemanager/greeting")
+assert(Greeting("Ada") == "Hello, Ada")
+assert(rpm.require("@local/globals") == true)
+assert(Hits == 6)
 print("workspace cache verified")

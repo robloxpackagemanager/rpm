@@ -57,6 +57,13 @@ test("the generated client uses the workspace cache with a local HTTP server", a
 	const Temporary = new Registry(join(Folder, "e2e"), Origin)
 	try {
 		await Examples(Temporary)
+		const Sample = ReadLocal(AtRoot())
+		await Temporary.Publish({ ...Sample, owner: "robloxpackagemanager" })
+		await Temporary.Publish({
+			owner: "local",
+			manifest: { ...Sample.manifest, name: "globals" },
+			source: "return game == nil and readfile == nil and writefile == nil and loadstring == nil",
+		})
 		Server.reload({ fetch: CreateApp({ ...Config, origin: Origin }, Temporary).app.fetch })
 		const Child = Bun.spawn(["lune", "run", join(import.meta.dir, "lune.luau"), Origin], {
 			cwd: Folder,
