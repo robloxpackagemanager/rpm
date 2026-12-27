@@ -4,7 +4,14 @@ import type { Child } from "hono/jsx"
 import { AtRoot } from "../server/config"
 
 export const Repository = "https://github.com/robloxpackagemanager/rpm"
-export type Site = { origin: string; demo: boolean; slug?: string; login?: string }
+export type Site = {
+	origin: string
+	demo: boolean
+	readOnly: boolean
+	publicOrigin?: string
+	slug?: string
+	login?: string
+}
 
 const Icons = new Map<string, string>()
 export function Icon({ name: Name }: { name: string }) {
@@ -84,9 +91,15 @@ export function RenderPage(SiteInfo: Site, Title: string, Body: Child, Active = 
 									GitHub <Icon name="arrow-up-right" />
 								</a>
 							</nav>
-							<a class="button publish" href="/publish">
-								<Icon name="github-logo" /> Publish<span> package</span>
-							</a>
+							{SiteInfo.readOnly ? (
+								<a class="button publish" href="/rpm.luau">
+									<Icon name="code" /> Client<span> source</span>
+								</a>
+							) : (
+								<a class="button publish" href="/publish">
+									<Icon name="github-logo" /> Publish<span> package</span>
+								</a>
+							)}
 						</div>
 					</header>
 					<main id="main" class="wrap">
@@ -95,7 +108,8 @@ export function RenderPage(SiteInfo: Site, Title: string, Body: Child, Active = 
 					<footer>
 						<div class="wrap foot">
 							<span>
-								{SiteInfo.demo ? "Local demo" : "rpm"} · Luau package registry
+								{SiteInfo.demo && !SiteInfo.publicOrigin ? "Local demo" : "rpm"} ·
+								Luau package registry
 							</span>
 							<a href="/registry.json">Registry JSON</a>
 							<a href={Repository}>

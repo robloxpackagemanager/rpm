@@ -1,0 +1,21 @@
+rpm.example.com {
+	encode zstd gzip
+
+	@write not method GET HEAD
+	handle @write {
+		header Allow "GET, HEAD"
+		respond "Read-only registry." 405
+	}
+
+	@public path / /docs /assets/* /p/* /api/search /rpm.luau /registry.json /packages/*
+	handle @public {
+		reverse_proxy 127.0.0.1:3475 {
+			header_up -Authorization
+			header_up -Cookie
+		}
+	}
+
+	handle {
+		respond "Not found." 404
+	}
+}

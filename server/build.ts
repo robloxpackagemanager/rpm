@@ -5,6 +5,10 @@ import { Digest } from "./package"
 export type Entry = { name: string; revision: number; digest: string }
 export type Alias = { name: string; target: string }
 export type Build = { client: string; registry: string; etag: string }
+type Index = {
+	packages: Record<string, [number, string]>
+	aliases: Record<string, string>
+}
 
 const Source = readFileSync(AtRoot("client", "source.luau"), "utf8").trim()
 
@@ -14,21 +18,30 @@ function Literal(Value: string) {
 }
 
 export function BuildClient(Origin: string, Entries: Entry[], Aliases: Alias[]): Build {
-	const Packages = Object.fromEntries(
-		Entries.map((Entry) => [Entry.name, [Entry.revision, Entry.digest]]),
-	)
-	const Names = Object.fromEntries(Aliases.map((Alias) => [Alias.name, Alias.target]))
+	return BuildFromIndex(Origin, {
+		packages: Object.fromEntries(
+			Entries.map((Entry) => [
+				Entry.name,
+				[Entry.revision, Entry.digest] as [number, string],
+			]),
+		),
+		aliases: Object.fromEntries(Aliases.map((Alias) => [Alias.name, Alias.target])),
+	})
+}
 
+export function BuildFromIndex(Origin: string, Index: Index): Build {
 	const Client = [
 		"local Packages = {",
-		...Entries.map(
-			(Entry) =>
-				`\t[${Literal(Entry.name)}] = { ${Entry.revision}, ${Literal(Entry.digest)} },`,
+		...Object.entries(Index.packages).map(
+			([Name, [Revision, Digest]]) =>
+				`\t[${Literal(Name)}] = { ${Revision}, ${Literal(Digest)} },`,
 		),
 		"}",
 		"",
 		"local Aliases = {",
-		...Aliases.map((Alias) => `\t[${Literal(Alias.name)}] = ${Literal(Alias.target)},`),
+		...Object.entries(Index.aliases).map(
+			([Name, Target]) => `\t[${Literal(Name)}] = ${Literal(Target)},`,
+		),
 		"}",
 		"",
 		"local function CreateClient()",
@@ -43,7 +56,7 @@ export function BuildClient(Origin: string, Entries: Entry[], Aliases: Alias[]):
 
 	return {
 		client: Client,
-		registry: JSON.stringify({ packages: Packages, aliases: Names }),
+		registry: JSON.stringify(Index),
 		etag: `"${Digest(Client)}"`,
 	}
 }

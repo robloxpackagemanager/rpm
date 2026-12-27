@@ -84,7 +84,9 @@ export function PackagesPage(
 							Clear search <Icon name="x" />
 						</a>
 					) : SiteInfo.demo ? (
-						<span class="label">Local demo</span>
+						<span class="label">
+							{SiteInfo.publicOrigin ? "Private publishing" : "Local demo"}
+						</span>
 					) : (
 						<a class="line-link" href="/docs">
 							Using rpm <Icon name="arrow-right" />
@@ -135,12 +137,16 @@ export function PackagesPage(
 						<p>
 							{Query
 								? "Try a shorter name or search by owner."
-								: "Publish a module to make it available here."}
+								: SiteInfo.readOnly
+									? "Check back after the first package is published."
+									: "Publish a module to make it available here."}
 						</p>
-						<a class="line-link" href={Query ? "/" : "/publish"}>
-							{Query ? "All packages" : "Publish a package"}{" "}
-							<Icon name="arrow-right" />
-						</a>
+						{(Query || !SiteInfo.readOnly) && (
+							<a class="line-link" href={Query ? "/" : "/publish"}>
+								{Query ? "All packages" : "Publish a package"}{" "}
+								<Icon name="arrow-right" />
+							</a>
+						)}
 					</div>
 				)}
 				{(Index > 0 || HasMore) && (
@@ -237,7 +243,7 @@ export function DetailsPage(
 							</li>
 						))}
 					</ul>
-					{Reported ? (
+					{SiteInfo.readOnly ? null : Reported ? (
 						<p role="status">Report received.</p>
 					) : (
 						<details>

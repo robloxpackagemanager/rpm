@@ -5,6 +5,7 @@ import { Docs, PublishPage } from "../website/help"
 import { ErrorPage } from "../website/layout"
 import { PackagesPage, DetailsPage } from "../website/packages"
 import { Asset } from "./assets"
+import { BuildFromIndex, type Build } from "./build"
 import type { Settings } from "./config"
 import { Deliveries } from "./deliveries"
 import { GitHub } from "./github"
@@ -40,22 +41,29 @@ function RateLimit() {
 	}
 }
 
-export function CreateApp(
-	Config: Settings,
-	Store: Registry,
-	GitHubApp = Config.github ? new GitHub(Config.github, Store) : null,
-	DemoReader = Config.demo ? new RepositoryReader(Store) : null,
-) {
+type Publisher = { demo: boolean; slug?: string; auth: Sessions | null; publicOrigin?: string }
+
+function Directory(Origin: string, Store: Registry, Publisher?: Publisher) {
 	const App = new Hono()
-	const Auth = GitHubApp && new Sessions(GitHubApp, Config.origin)
-	const Inbox = GitHubApp && new Deliveries(Store, GitHubApp)
 	const Limit = RateLimit()
 	const SiteInfo = (Ctx: Context) => ({
-		origin: Config.origin,
-		demo: Config.demo,
-		slug: GitHubApp?.Config.slug,
-		login: Auth?.Viewer(Ctx)?.login,
+		origin: Origin,
+		demo: Publisher?.demo ?? false,
+		readOnly: !Publisher,
+		publicOrigin: Publisher?.publicOrigin,
+		slug: Publisher?.slug,
+		login: Publisher?.auth?.Viewer(Ctx)?.login,
 	})
+
+	let PublicBuild: Build | undefined
+	function Snapshot() {
+		const Saved = Store.Snapshot()
+		if (Origin === Store.Origin) return Saved
+		if (PublicBuild?.registry !== Saved.registry) {
+			PublicBuild = BuildFromIndex(Origin, JSON.parse(Saved.registry))
+		}
+		return PublicBuild
+	}
 
 	App.use(
 		secureHeaders({
@@ -67,14 +75,17 @@ export function CreateApp(
 				formAction: ["'self'"],
 			},
 			referrerPolicy: "same-origin",
-			strictTransportSecurity: Config.origin.startsWith("https:"),
+			strictTransportSecurity: Origin.startsWith("https:"),
 		}),
 	)
 
 	App.use(async (Ctx, Next) => {
 		Ctx.header("Cache-Control", "no-store")
+		if (!Publisher && Ctx.req.method !== "GET" && Ctx.req.method !== "HEAD") {
+			return Ctx.text("Read-only registry.", 405, { Allow: "GET, HEAD" })
+		}
 		if (Ctx.req.method === "POST" && Ctx.req.path !== "/api/github/webhook") {
-			if (Ctx.req.header("origin") !== Config.origin)
+			if (Ctx.req.header("origin") !== Origin)
 				throw new Problem("Submit this form from the registry.", 403)
 			Limit(Ctx)
 		}
@@ -104,7 +115,7 @@ export function CreateApp(
 
 	for (const Endpoint of ["/rpm.luau", "/registry.json"]) {
 		App.get(Endpoint, (Ctx) => {
-			const { client: Client, registry: Index, etag: Etag } = Store.Snapshot()
+			const { client: Client, registry: Index, etag: Etag } = Snapshot()
 			const Headers = { "Cache-Control": "no-cache, must-revalidate", ETag: Etag }
 			if (Ctx.req.header("if-none-match") === Etag) return Ctx.body(null, 304, Headers)
 			if (Endpoint === "/rpm.luau") return Ctx.text(Client, 200, Headers)
@@ -168,6 +179,28 @@ export function CreateApp(
 	})
 
 	App.get("/docs", (Ctx) => Ctx.html(Docs(SiteInfo(Ctx))))
+	return { App, Limit, SiteInfo }
+}
+
+export function CreateReadOnlyApp(Origin: string, Store: Registry) {
+	return Directory(Origin, Store).App
+}
+
+export function CreateApp(
+	Config: Settings,
+	Store: Registry,
+	GitHubApp = Config.github ? new GitHub(Config.github, Store) : null,
+	DemoReader = Config.demo ? new RepositoryReader(Store) : null,
+) {
+	const Auth = GitHubApp && new Sessions(GitHubApp, Config.origin)
+	const Inbox = GitHubApp && new Deliveries(Store, GitHubApp)
+	const { App, Limit, SiteInfo } = Directory(Config.origin, Store, {
+		demo: Config.demo,
+		slug: GitHubApp?.Config.slug,
+		auth: Auth,
+		publicOrigin: Config.readOnly?.origin,
+	})
+
 	App.get("/publish", (Ctx) => Ctx.html(PublishPage(SiteInfo(Ctx))))
 	App.get("/auth/github", (Ctx) => {
 		Limit(Ctx)

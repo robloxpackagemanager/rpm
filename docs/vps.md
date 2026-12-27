@@ -46,6 +46,29 @@ curl -fsS https://rpm.example.com/healthz
 
 The response should contain `{"ok":true}`. If the service fails, read `sudo journalctl -u rpm -n 50`. Never expose the demo through the proxy.
 
+## Keep publishing private
+
+To share the package directory while keeping imports behind SSH, use two addresses.
+Set the main origin to your local tunnel address and configure a separate read-only listener.
+For example, if the SSH tunnel forwards port 3474 on your PC to port 3474 on the VPS, use
+
+```dotenv
+PORT=3474
+RPM_ORIGIN=http://127.0.0.1:3474
+RPM_READONLY_ORIGIN=https://rpm.example.com
+RPM_READONLY_PORT=3475
+```
+
+Use [deploy/Caddyfile.readonly](../deploy/Caddyfile.readonly) for the public site. Route it to
+port 3475 and keep both Bun ports on loopback. Restart RPM and reload Caddy. Check that the
+public directory loads, the public client uses the public address and a POST to the public
+`/publish` returns 405. The public listener has no sign-in, publishing, report or webhook routes.
+
+Both addresses share a registry. Every published package and its available source history
+are readable by anyone who can reach the public site. Keep unpublished work in a separate
+registry. For an HTTP-only preview, use the same explicit `http://` origin in Caddy and
+`RPM_READONLY_ORIGIN`. Use HTTPS or the SSH tunnel to fetch code you plan to run.
+
 ## Connect GitHub
 
 [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) under your organization. Allow other accounts to install the app if you want public sign-ups.

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { CreateApp } from "../server/app"
+import { CreateApp, CreateReadOnlyApp } from "../server/app"
 import { AtRoot, ReadSettings } from "../server/config"
 import { Examples } from "../server/demo"
 import { ReadLocal } from "../server/package"
@@ -49,6 +49,85 @@ test("serves the same revision list as the built client", async () => {
 	expect(Source.headers.get("content-type")).toContain("text/plain")
 	expect(await Source.text()).toContain("coroutine.resume")
 	expect((await App.request("/packages/@local/unknown/1")).status).toBe(404)
+})
+
+test("the read-only site never registers publishing, auth, reports or webhooks", async () => {
+	const Reader = CreateReadOnlyApp("http://192.0.2.1", Store)
+	const Before = Store.Snapshot()
+	for (const Route of [
+		"/publish",
+		"/auth/github",
+		"/auth/callback",
+		"/auth/logout",
+		"/report",
+		"/api/github/webhook",
+	]) {
+		expect((await Reader.request(Route)).status, Route).toBe(404)
+		for (const Method of ["POST", "PUT", "DELETE", "PATCH"]) {
+			const Response = await Reader.request(Route, {
+				method: Method,
+				headers: { origin: Origin, "x-forwarded-host": "127.0.0.1" },
+				body: new URLSearchParams({ repo: "owner/repo" }),
+			})
+			expect(Response.status, Method + " " + Route).toBe(405)
+			expect(Response.headers.get("allow")).toBe("GET, HEAD")
+		}
+	}
+	for (const Route of ["/", "/?q=none", "/docs", "/p/concurrency"]) {
+		const Page = await Reader.request(Route)
+		expect(Page.status).toBe(200)
+		const Html = await Page.text()
+		expect(Html).not.toContain("/publish")
+		expect(Html).not.toContain('action="/report"')
+		expect(Html).not.toContain("Local demo")
+		expect(Html).not.toContain(Origin)
+		expect(Html).not.toContain("loadstring(")
+	}
+	expect((await Reader.request("/rpm.luau", { method: "HEAD" })).status).toBe(200)
+	expect((await Reader.request("/packages/@local/queue/1")).status).toBe(200)
+	expect(await (await Reader.request("/api/search?q=queue")).json()).toHaveLength(1)
+	expect(Store.Snapshot()).toEqual(Before)
+	expect((await App.request("/publish")).status).toBe(200)
+	const Shared = ReadSettings({ RPM_READONLY_ORIGIN: "http://192.0.2.1" }, true)
+	const Form = await CreateApp(Shared, Store).app.request("/publish")
+	expect(await Form.text()).toContain("Anyone can read the published source")
+})
+
+test("private and public clients share revisions and keep their own download URLs", async () => {
+	const Address = "http://192.0.2.1"
+	const Reader = CreateReadOnlyApp(Address, Store)
+	const Private = Store.Snapshot()
+	const Initial = await Reader.request("/rpm.luau", { headers: { host: "example.invalid" } })
+	const Tag = Initial.headers.get("etag")!
+	const Client = await Initial.text()
+	expect(Client).toBe(Private.client.replace(Origin, Address))
+	expect(Tag).not.toBe(Private.etag)
+	expect(await (await Reader.request("/registry.json")).text()).toBe(Private.registry)
+	const Conditional = { headers: { "if-none-match": Tag } }
+	expect((await Reader.request("/rpm.luau", Conditional)).status).toBe(304)
+	const Sample = ReadLocal(AtRoot("examples", "queue"))
+	const New = await Store.Publish({ ...Sample, owner: "local", source: "return 42" })
+	const Updated = await Reader.request("/rpm.luau", Conditional)
+	expect(Updated.status).toBe(200)
+	expect(Updated.headers.get("etag")).not.toBe(Tag)
+	expect(await Updated.text()).toContain(New.digest)
+	expect(await (await Reader.request("/packages/@local/queue/2")).text()).toBe("return 42")
+	expect(await (await App.request("/rpm.luau")).text()).toContain(Origin)
+	Store.Block(New.name, 2)
+	expect((await Reader.request("/packages/@local/queue/2")).status).toBe(410)
+	expect(await (await Reader.request("/rpm.luau")).text()).toBe(Client)
+})
+
+test("the second listener is opt-in and requires its own address and port", () => {
+	expect(Config.readOnly).toBeNull()
+	const Env = { RPM_READONLY_ORIGIN: "http://192.0.2.1" }
+	expect(ReadSettings(Env, true).readOnly).toEqual({ origin: "http://192.0.2.1", port: 3475 })
+	expect(() => ReadSettings({ ...Env, RPM_READONLY_PORT: "3473" })).toThrow("separate")
+	expect(() => ReadSettings({ RPM_READONLY_ORIGIN: Origin })).toThrow("separate")
+	expect(() => ReadSettings({ ...Env, RPM_READONLY_PORT: "0" })).toThrow("RPM_READONLY_PORT")
+	for (const Url of ["https://user@host", "ftp://host", "http://host/path", "https://host?q=x"]) {
+		expect(() => ReadSettings({ RPM_READONLY_ORIGIN: Url })).toThrow("RPM_READONLY_ORIGIN")
+	}
 })
 
 test("the generated client uses the workspace cache with a local HTTP server", async () => {

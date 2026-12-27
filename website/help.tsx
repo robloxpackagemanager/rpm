@@ -14,7 +14,7 @@ const Sample = `return function(Name)
 	return "Hello, " .. Name
 end`
 
-function RepositoryForm({ Demo }: { Demo: boolean }) {
+function RepositoryForm({ Demo, Shared }: { Demo: boolean; Shared?: boolean }) {
 	return (
 		<form class="stack publish-form" method="post" action="/publish">
 			<label for="repo">GitHub repository</label>
@@ -29,8 +29,8 @@ function RepositoryForm({ Demo }: { Demo: boolean }) {
 			/>
 			{Demo ? (
 				<p>
-					Try <code>robloxpackagemanager/rpm</code> for a sample. This local copy updates
-					when you import the repo again.
+					Try <code>robloxpackagemanager/rpm</code> for a sample. Import the repo again to
+					pick up changes.
 				</p>
 			) : (
 				<p>
@@ -39,7 +39,8 @@ function RepositoryForm({ Demo }: { Demo: boolean }) {
 				</p>
 			)}
 			<button class="button primary" type="submit">
-				<Icon name="github-logo" /> {Demo ? "Import locally" : "Link repository"}
+				<Icon name="github-logo" />{" "}
+				{Demo ? (Shared ? "Publish package" : "Import locally") : "Link repository"}
 			</button>
 		</form>
 	)
@@ -55,13 +56,21 @@ export function PublishPage(SiteInfo: Site) {
 				Keep your code on GitHub. Add <a href="/docs#publish">rpm.json</a> to the root of
 				your public repo and set <code>main</code> to the Luau file you want to share.
 			</p>
+			{SiteInfo.publicOrigin && (
+				<p>
+					Anyone can read the published source and revision history in the{" "}
+					<a href={SiteInfo.publicOrigin}>public directory</a>.
+				</p>
+			)}
 			{SiteInfo.demo ? (
 				<>
-					<p>
-						Try it on this machine. This demo can read public repositories without
-						signing in.
-					</p>
-					<RepositoryForm Demo={true} />
+					{!SiteInfo.publicOrigin && (
+						<p>
+							Try it on this machine. This demo can read public repositories without
+							signing in.
+						</p>
+					)}
+					<RepositoryForm Demo={true} Shared={!!SiteInfo.publicOrigin} />
 				</>
 			) : !SiteInfo.slug ? (
 				<p>
@@ -116,10 +125,21 @@ export function Docs(SiteInfo: Site) {
 				Read the <a href="/rpm.luau">client source</a> and the module before you run them.
 				Use a Luau environment where you have permission to run scripts.
 			</p>
-			<Snippet
-				code={`local rpm = loadstring(game:HttpGet("${SiteInfo.origin}/rpm.luau"))()
+			{SiteInfo.readOnly && SiteInfo.origin.startsWith("http:") ? (
+				<>
+					<p>
+						This site uses plain HTTP. Someone on the network could change a download in
+						transit. Use a trusted connection for the client and modules before running
+						code.
+					</p>
+					<Snippet code={`local Concurrency = rpm.require("concurrency")`} />
+				</>
+			) : (
+				<Snippet
+					code={`local rpm = loadstring(game:HttpGet("${SiteInfo.origin}/rpm.luau"))()
 local Concurrency = rpm.require("concurrency")`}
-			/>
+				/>
+			)}
 			<p>
 				Short names are aliases set by the registry owner. A scoped name picks a specific
 				publisher.
@@ -142,7 +162,7 @@ local Concurrency = rpm.require("concurrency")`}
 				Load a fresh client for updates. If the client can't find a name, it checks the
 				registry once for packages added since startup.
 			</p>
-			<h2 id="publish">Publish from GitHub</h2>
+			<h2 id="publish">{SiteInfo.readOnly ? "Package format" : "Publish from GitHub"}</h2>
 			<p>
 				Put <code>rpm.json</code> in the repository root. Set <code>main</code> to an
 				existing module or to the file your build produces. Commit that file to the default
@@ -160,9 +180,13 @@ local Concurrency = rpm.require("concurrency")`}
 				The version label is optional. RPM assigns each published change a revision number.
 				Earlier revisions keep their original contents.
 			</p>
-			<a class="button" href="/publish">
-				Publish a package <Icon name="arrow-right" />
-			</a>
+			{SiteInfo.readOnly ? (
+				<p>Publishing is private on this registry.</p>
+			) : (
+				<a class="button" href="/publish">
+					Publish a package <Icon name="arrow-right" />
+				</a>
+			)}
 		</article>,
 		"/docs",
 	)

@@ -4,19 +4,47 @@ import { relative, resolve } from "node:path"
 export const Root = resolve(import.meta.dir, "..")
 export const AtRoot = (...Parts: string[]) => resolve(Root, ...Parts)
 
-export function ReadSettings(Env: Record<string, string | undefined>, Demo = false) {
-	const Port = Number(Env.PORT || 3473)
-	if (!Number.isInteger(Port) || Port < 1 || Port > 65535) throw new Error("Choose a valid PORT.")
+function ReadPort(Text: string, Name: string) {
+	const Port = Number(Text)
+	if (!Number.isInteger(Port) || Port < 1 || Port > 65535) {
+		throw new Error(`Choose a valid ${Name}.`)
+	}
+	return Port
+}
 
-	const Url = new URL(Env.RPM_ORIGIN || `http://127.0.0.1:${Port}`)
+function ReadOrigin(Text: string, Name: string) {
+	const Url = new URL(Text)
+	if (
+		!["http:", "https:"].includes(Url.protocol) ||
+		Url.username ||
+		Url.password ||
+		Url.search ||
+		Url.hash ||
+		Url.pathname !== "/"
+	) {
+		throw new Error(`${Name} must contain just an HTTP or HTTPS origin.`)
+	}
+	return Url
+}
+
+export function ReadSettings(Env: Record<string, string | undefined>, Demo = false) {
+	const Port = ReadPort(Env.PORT || "3473", "PORT")
+	const Url = ReadOrigin(Env.RPM_ORIGIN || `http://127.0.0.1:${Port}`, "RPM_ORIGIN")
 	const Local = ["127.0.0.1", "localhost", "[::1]"].includes(Url.hostname)
-	if (Url.protocol !== "https:" && !(Local && Url.protocol === "http:")) {
+	if (Url.protocol !== "https:" && !Local) {
 		throw new Error("Use HTTPS for the public registry.")
 	}
-	if (Url.username || Url.password || Url.search || Url.hash || Url.pathname !== "/") {
-		throw new Error("RPM_ORIGIN must contain just a protocol, hostname and optional port.")
-	}
 	if (Demo && !Local) throw new Error("Run the demo on localhost.")
+
+	const ReadOnly = Env.RPM_READONLY_ORIGIN
+		? {
+				origin: ReadOrigin(Env.RPM_READONLY_ORIGIN, "RPM_READONLY_ORIGIN").origin,
+				port: ReadPort(Env.RPM_READONLY_PORT || "3475", "RPM_READONLY_PORT"),
+			}
+		: null
+	if (ReadOnly && (ReadOnly.port === Port || ReadOnly.origin === Url.origin)) {
+		throw new Error("Use separate ports and origins for reading and publishing.")
+	}
 	const DemoDirectory = AtRoot("data", "demo")
 	const Directory = resolve(Env.RPM_DATA || AtRoot("data", "registry"))
 	if (!Demo && !relative(DemoDirectory, Directory)) {
@@ -60,6 +88,7 @@ export function ReadSettings(Env: Record<string, string | undefined>, Demo = fal
 		port: Port,
 		origin: Url.origin,
 		demo: Demo,
+		readOnly: ReadOnly,
 		github: GitHubApp,
 		directory: Demo ? DemoDirectory : Directory,
 	}
