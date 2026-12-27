@@ -73,7 +73,7 @@ export function RenderPage(SiteInfo: Site, Title: string, Body: Child, Active = 
 					<meta name="viewport" content="width=device-width, initial-scale=1" />
 					<link rel="icon" href="/assets/favicon.png" />
 					<link rel="stylesheet" href="/assets/site.css" />
-					<script src="/assets/site.js" defer></script>
+					<script src="/assets/site.js?v=2" defer></script>
 				</head>
 				<body>
 					<a class="skip" href="#main">

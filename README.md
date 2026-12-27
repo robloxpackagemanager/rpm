@@ -14,7 +14,7 @@ local rpm = loadstring(game:HttpGet("http://127.0.0.1:3473/rpm.luau"))()
 local Concurrency = rpm.require("concurrency")
 ```
 
-The example uses a local registry. There’s no hosted registry yet.
+This example uses the local demo. If you host your own registry, use its address in the client URL.
 
 ## Try it locally
 
