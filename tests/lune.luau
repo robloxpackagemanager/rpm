@@ -26,9 +26,27 @@ function Game:GetService(Name)
 	}
 end
 
+-- Lune exits with an error when a spawned thread fails. Record those instead, so tests can check them.
+local Errors = {}
+local Scheduler = table.clone(Task)
+function Scheduler.spawn(Target, ...)
+	if type(Target) == "thread" then
+		return Task.spawn(Target, ...)
+	end
+	return Task.spawn(function(...)
+		local Ok, Message = pcall(Target, ...)
+		if not Ok then
+			table.insert(Errors, tostring(Message))
+		end
+	end, ...)
+end
+
 local Workspace = {
 	game = Game,
-	task = Task,
+	task = Scheduler,
+	Vector3 = "Vector3",
+	workspace = {},
+	Instance = {},
 	isfile = Fs.isFile,
 	readfile = Fs.readFile,
 	writefile = Fs.writeFile,
@@ -78,4 +96,10 @@ local Greeting = rpm.require("@robloxpackagemanager/greeting")
 assert(Greeting("Ada") == "Hello, Ada")
 assert(rpm.require("@local/globals") == true)
 assert(Hits == 6)
+
+-- job brings in cleanup and signal by itself
+local JobModule = rpm.require("job")
+assert(Hits == 9)
+assert(rpm.require("signal") and rpm.require("cleanup") and Hits == 9)
+require("./packages")(rpm, JobModule, Errors)
 print("workspace cache verified")

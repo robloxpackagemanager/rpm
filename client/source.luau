@@ -33,12 +33,42 @@ local function WorkspaceHost()
 		return game:GetService("HttpService"):JSONDecode(Body)
 	end
 
-	function Host.Load(Source, Name)
+	-- These build plain values. None of them can reach the game, the disk or the network.
+	local Datatypes = {
+		Axes = Axes,
+		BrickColor = BrickColor,
+		CFrame = CFrame,
+		Color3 = Color3,
+		ColorSequence = ColorSequence,
+		ColorSequenceKeypoint = ColorSequenceKeypoint,
+		DateTime = DateTime,
+		Enum = Enum,
+		Faces = Faces,
+		Font = Font,
+		NumberRange = NumberRange,
+		NumberSequence = NumberSequence,
+		NumberSequenceKeypoint = NumberSequenceKeypoint,
+		OverlapParams = OverlapParams,
+		PathWaypoint = PathWaypoint,
+		PhysicalProperties = PhysicalProperties,
+		Random = Random,
+		Ray = Ray,
+		RaycastParams = RaycastParams,
+		Rect = Rect,
+		Region3 = Region3,
+		TweenInfo = TweenInfo,
+		UDim = UDim,
+		UDim2 = UDim2,
+		Vector2 = Vector2,
+		Vector3 = Vector3,
+	}
+
+	function Host.Load(Source, Name, Require)
 		local Module, Message = loadstring(Source, "=" .. Name)
 		assert(Module, Message)
 
 		-- Libraries get their own globals. The cache and network stay with RPM.
-		setfenv(Module, {
+		local Environment = {
 			assert = assert,
 			buffer = table.clone(buffer),
 			coroutine = table.clone(coroutine),
@@ -46,15 +76,18 @@ local function WorkspaceHost()
 			getmetatable = getmetatable,
 			math = table.clone(math),
 			next = next,
+			os = { clock = os.clock },
 			pcall = pcall,
 			rawequal = rawequal,
 			rawget = rawget,
 			rawlen = rawlen,
 			rawset = rawset,
+			rpm = table.freeze({ require = Require }),
 			select = select,
 			setmetatable = setmetatable,
 			string = table.clone(string),
 			table = table.clone(table),
+			task = task and table.clone(task),
 			tonumber = tonumber,
 			tostring = tostring,
 			type = type,
@@ -62,7 +95,12 @@ local function WorkspaceHost()
 			unpack = unpack,
 			utf8 = table.clone(utf8),
 			xpcall = xpcall,
-		})
+		}
+		for Key, Value in Datatypes do
+			Environment[Key] = Value
+		end
+
+		setfenv(Module, Environment)
 		return Module()
 	end
 
@@ -100,6 +138,17 @@ return function(Origin, Packages, Aliases, Host)
 	local Loaded = {}
 	local Pending = {}
 	local Refreshed = false
+
+	-- Follow what each unfinished package is waiting for. Ending up back at the parent means neither can load.
+	local function Circular(Parent, Target)
+		while Target and Pending[Target] do
+			if Target == Parent then
+				return true
+			end
+			Target = Pending[Target].Needs
+		end
+		return false
+	end
 
 	local function Once(Key, Run, ...)
 		local Request = Pending[Key]
@@ -175,20 +224,41 @@ return function(Origin, Packages, Aliases, Host)
 		return Source
 	end
 
+	local Import
+
 	local function Load(Target, Revision, Hash)
 		local Source = Fetch(Target, Revision, Hash)
-		local Value = Host.Load(Source, Target)
+		local Value = Host.Load(Source, Target, function(Name)
+			return Import(Name, Target)
+		end)
 		assert(Value ~= nil, "rpm: " .. Target .. " did not return a value")
 		Loaded[Target] = Value
 		return Value
 	end
 
-	function rpm.require(Name)
+	function Import(Name, Parent)
 		local Target, Revision, Hash = Resolve(Name)
 		if Loaded[Target] ~= nil then
 			return Loaded[Target]
 		end
-		return Once(Target, Load, Target, Revision, Hash)
+
+		local Request = Parent and Pending[Parent]
+		if not Request then
+			return Once(Target, Load, Target, Revision, Hash)
+		end
+
+		assert(not Circular(Parent, Target), "rpm: " .. Parent .. " and " .. Target .. " require each other")
+		Request.Needs = Target
+		local Ok, Value = pcall(Once, Target, Load, Target, Revision, Hash)
+		Request.Needs = nil
+		if not Ok then
+			error(Value, 0)
+		end
+		return Value
+	end
+
+	function rpm.require(Name)
+		return Import(Name)
 	end
 
 	return table.freeze(rpm)

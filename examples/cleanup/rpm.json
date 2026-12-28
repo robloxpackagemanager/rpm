@@ -1,0 +1,6 @@
+{
+	"name": "cleanup",
+	"description": "Collect connections, instances, threads and functions, then clean them all up at once.",
+	"version": "1.0.0",
+	"main": "init.luau"
+}

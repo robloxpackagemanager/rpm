@@ -1,0 +1,6 @@
+{
+	"name": "job",
+	"description": "Run tasks that replace or block each other, and clean up however they end.",
+	"version": "1.0.0",
+	"main": "init.luau"
+}

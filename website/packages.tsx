@@ -6,6 +6,9 @@ const SampleIcons: Record<string, string> = {
 	"@local/signal": "broadcast",
 	"@local/memo": "brackets-curly",
 	"@local/queue": "queue",
+	"@local/class": "tree-structure",
+	"@local/cleanup": "broom",
+	"@local/job": "list-checks",
 }
 
 function Published(Timestamp: number) {

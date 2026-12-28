@@ -1,0 +1,6 @@
+{
+	"name": "class",
+	"description": "Define classes with constructors, inheritance and metamethods.",
+	"version": "1.0.0",
+	"main": "init.luau"
+}

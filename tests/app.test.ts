@@ -141,7 +141,10 @@ test("the generated client uses the workspace cache with a local HTTP server", a
 		await Temporary.Publish({
 			owner: "local",
 			manifest: { ...Sample.manifest, name: "globals" },
-			source: "return game == nil and readfile == nil and writefile == nil and loadstring == nil",
+			source: `return game == nil and readfile == nil and writefile == nil and loadstring == nil
+				and workspace == nil and Instance == nil and os.execute == nil
+				and Vector3 == "Vector3" and type(task.wait) == "function"
+				and type(os.clock()) == "number" and type(rpm.require) == "function"`,
 		})
 		Server.reload({ fetch: CreateApp({ ...Config, origin: Origin }, Temporary).app.fetch })
 		const Child = Bun.spawn(["lune", "run", join(import.meta.dir, "lune.luau"), Origin], {

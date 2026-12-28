@@ -6,7 +6,7 @@ import { Backup } from "../server/backup"
 import { BuildClient } from "../server/build"
 import { AtRoot, ReadSettings } from "../server/config"
 import { Examples } from "../server/demo"
-import { Digest, ParseManifest, TextFile } from "../server/package"
+import { Digest, ParseManifest, ReadLocal, TextFile } from "../server/package"
 import { Registry } from "../server/registry"
 
 const Origin = "http://127.0.0.1:3473"
@@ -123,8 +123,23 @@ test("demo data is repeatable and survives reopening the database", async () => 
 	Store = new Registry(Directory, Origin)
 	await Examples(Store)
 	expect(Store.Search("queue")).toHaveLength(1)
-	expect(Store.Search()).toHaveLength(4)
+	expect(Store.Search()).toHaveLength(7)
 	expect(Store.Snapshot()).toEqual(Snapshot)
+})
+
+test("the demo publishes new example versions without undoing a rollback or a block", async () => {
+	const Old = ReadLocal(AtRoot("examples", "signal"))
+	Old.manifest.version = "1.0.0"
+	await Store.Publish({ ...Old, owner: "local", source: "return 1" })
+	Store.Alias("events", "@local/signal")
+	await Examples(Store)
+	expect(Store.Find("events")).toMatchObject({ revision: 2, version: "2.0.0" })
+	Store.Rollback("@local/signal", 1)
+	await Examples(Store)
+	expect(Store.Find("events")?.revision).toBe(1)
+	Store.Block("@local/signal")
+	await Examples(Store)
+	expect(Store.Find("@local/signal")).toBeNull()
 })
 
 test("backups restore the published client, older files and reports while the registry is open", async () => {

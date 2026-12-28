@@ -3,13 +3,22 @@ import { ReadLocal } from "./package"
 import type { Registry } from "./registry"
 
 export async function Examples(Store: Registry) {
-	for (const Name of ["concurrency", "signal", "memo", "queue"]) {
-		if (Store.Db.query("SELECT name FROM packages WHERE name = ?").get(`@local/${Name}`))
+	for (const Name of ["concurrency", "memo", "queue", "class", "cleanup", "signal", "job"]) {
+		const Package = ReadLocal(AtRoot("examples", Name))
+		const Target = `@local/${Name}`
+		const Existing = Store.Db.query<{ blocked: number }, [string]>(
+			"SELECT blocked FROM packages WHERE name = ?",
+		).get(Target)
+		// Publish each version once so a restart never undoes a rollback or a block.
+		if (
+			Existing?.blocked ||
+			Store.Db.query("SELECT 1 FROM revisions WHERE name = ? AND version = ?").get(
+				Target,
+				Package.manifest.version,
+			)
+		)
 			continue
-		const Published = await Store.Publish({
-			owner: "local",
-			...ReadLocal(AtRoot("examples", Name)),
-		})
-		Store.Alias(Name, Published.name)
+		await Store.Publish({ owner: "local", ...Package })
+		if (!Existing) Store.Alias(Name, Target)
 	}
 }

@@ -1,6 +1,6 @@
 {
 	"name": "signal",
-	"description": "Connect listeners to an event and disconnect them when you're done.",
-	"version": "1.0.0",
+	"description": "Fire events that listeners can connect to, wait for and disconnect from.",
+	"version": "2.0.0",
 	"main": "init.luau"
 }

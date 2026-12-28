@@ -142,4 +142,105 @@ local Fallback = Create("https://rpm.test", Packages, Aliases, ReadOnly)
 assert(Fallback.require("signal").Source == "first")
 assert(not pcall(Fallback.require, "@-dev/signal"))
 assert(not pcall(Fallback.require, "@dev-/signal"))
+
+-- Packages can require each other. Every fake source is its own hash.
+local function Linked(Modules)
+	local Index, Short, Names = {}, {}, {}
+	for Name in Modules do
+		local Hash = string.format("%02x", Name:byte()):rep(32)
+		Index["@dev/" .. Name] = { 1, Hash }
+		Short[Name] = "@dev/" .. Name
+		Names[Hash] = Name
+	end
+
+	return Create("https://rpm.test", Index, Short, {
+		Wait = coroutine.yield,
+		Read = function() end,
+		Write = function() end,
+		Get = function(Url)
+			return Index[Url:match("(@dev/%w+)/1$")][2]
+		end,
+		Hash = function(Source)
+			return Source
+		end,
+		Load = function(Source, _, Require)
+			return Modules[Names[Source]](Require)
+		end,
+	})
+end
+
+local Chain = Linked({
+	a = function(Require)
+		return { B = Require("b"), C = Require("c") }
+	end,
+	b = function(Require)
+		return { C = Require("@dev/c") }
+	end,
+	c = function()
+		return {}
+	end,
+})
+assert(Chain.require("a").B.C == Chain.require("c"))
+assert(Chain.require("a").C == Chain.require("c"))
+
+local Loop = Linked({
+	a = function(Require)
+		return Require("b")
+	end,
+	b = function(Require)
+		return Require("c")
+	end,
+	c = function(Require)
+		return Require("a")
+	end,
+	d = function(Require)
+		return Require("d")
+	end,
+})
+for _, Name in { "a", "d" } do
+	local Ok, Message = pcall(Loop.require, Name)
+	assert(not Ok and Message:find("require each other", 1, true), Message)
+end
+
+-- Two scripts can meet in the middle of a loop, each waiting on the other's package.
+local Crossed = Linked({
+	a = function(Require)
+		coroutine.yield()
+		return Require("b")
+	end,
+	b = function(Require)
+		coroutine.yield()
+		return Require("a")
+	end,
+})
+local Outcomes, Crossing = {}, {}
+for Index, Name in { "a", "b" } do
+	Crossing[Index] = coroutine.create(function()
+		Outcomes[Index] = { pcall(Crossed.require, Name) }
+	end)
+end
+for _ = 1, 8 do
+	for _, Thread in Crossing do
+		if coroutine.status(Thread) ~= "dead" then
+			assert(coroutine.resume(Thread))
+		end
+	end
+end
+assert(Outcomes[1] and Outcomes[2], "a circular import never finished")
+assert(not Outcomes[1][1] and not Outcomes[2][1])
+
+-- A failed dependency can be caught, and doesn't leave the parent marked as waiting.
+local Recovering = Linked({
+	a = function(Require)
+		assert(not pcall(Require, "b"))
+		return { C = Require("c") }
+	end,
+	b = function()
+		error("broken")
+	end,
+	c = function()
+		return 1
+	end,
+})
+assert(Recovering.require("a").C == 1)
 print("client cache and lookup checks passed")

@@ -69,7 +69,7 @@ export function ParseManifest(Body: string) {
 		Data.dependencies != null &&
 		(typeof Data.dependencies !== "object" || Object.keys(Data.dependencies).length)
 	) {
-		throw new Problem("RPM accepts one self-contained module per package.")
+		throw new Problem("Remove dependencies from rpm.json and call rpm.require in the module.")
 	}
 	return {
 		name: Name,

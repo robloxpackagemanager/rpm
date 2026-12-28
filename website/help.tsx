@@ -172,9 +172,14 @@ local Concurrency = rpm.require("concurrency")`}
 			<h3>examples/greeting.luau</h3>
 			<Snippet code={Sample} />
 			<p>
-				The module must return a value. It gets basic Luau libraries. It can't rely on
-				global game services, the filesystem or other packages. Check the source for unsafe
-				behavior before use.
+				The module must return a value. It gets the basic Luau libraries, <code>task</code>,{" "}
+				<code>os.clock</code> and Roblox value types such as <code>Vector3</code>. It has no{" "}
+				<code>game</code>, filesystem or HTTP access, so pass in anything else it needs.
+				Check the source for unsafe behavior before use.
+			</p>
+			<p>
+				A module can call <code>rpm.require</code> to load other packages. Two packages
+				can't require each other.
 			</p>
 			<p>
 				The version label is optional. RPM assigns each published change a revision number.
